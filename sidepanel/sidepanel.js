@@ -5,7 +5,8 @@ import {
   checkRequirementEnvMismatch,
   uploadAttachment,
   toDateTimeLocalInputValue,
-  inferClientTerminalFromEnv
+  inferClientTerminalFromEnv,
+  normalizeTemplatePlatform
 } from '../lib/jira-api.js';
 import {
   detectSystemLang,
@@ -23,7 +24,8 @@ const STORAGE_KEYS = {
   FIELD_MEMORY: 'jira_bug_helper_field_memory_v1',
   LEARNED_REQUIRED: 'jira_bug_helper_learned_req_v1',
   TEMPLATE_MEMORY: 'jira_bug_helper_tpl_memory_v1',
-  ONBOARDING: 'jira_bug_helper_onboarding_v1'
+  ONBOARDING: 'jira_bug_helper_onboarding_v1',
+  UPDATE_META: 'jira_bug_helper_update_meta_v1'
 };
 
 const DEFAULT_CONFIG = {
@@ -71,7 +73,7 @@ const state = {
   primaryReqKey: '',
   descriptionMode: 'template',
   templateMemory: { accountInfo: '', tenantInfo: '' },
-  templateManualEdited: { osBrowser: false, pageUrl: false },
+  templateManualEdited: { osBrowser: false, browserWebView: false, pageUrl: false },
   activeTab: null,
   pageEnv: null,
   logs: [],
@@ -127,13 +129,48 @@ const state = {
   onboardingCompleted: false,
   guideOpen: false,
   guideStepIndex: 0,
-  guideReturnTab: 'bug'
+  guideReturnTab: 'bug',
+  updateCheck: {
+    status: 'idle', // 'idle' | 'checking' | 'latest' | 'available' | 'error'
+    currentVersion:
+      (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.()?.version) || '1.0.0',
+    latestVersion: '',
+    hasUpdate: false,
+    releaseNotes: '',
+    releaseUrl: 'https://github.com/Asiyaka/jira-bug-extension',
+    downloadUrl: 'https://github.com/Asiyaka/jira-bug-extension/archive/refs/heads/main.zip',
+    repoUrl: 'https://github.com/Asiyaka/jira-bug-extension',
+    gitPullCmd: 'git pull origin main',
+    error: '',
+    dismissedVersion: ''
+  }
 };
 
 // ==================== DOM References ====================
 const $ = (id) => document.getElementById(id);
 
 const els = {
+  updateBtn: $('updateBtn'),
+  updateBanner: $('updateBanner'),
+  updateBannerText: $('updateBannerText'),
+  updateBannerActionBtn: $('updateBannerActionBtn'),
+  updateBannerDismissBtn: $('updateBannerDismissBtn'),
+  aboutCurrentVersion: $('aboutCurrentVersion'),
+  aboutUpdateDot: $('aboutUpdateDot'),
+  aboutUpdateStatus: $('aboutUpdateStatus'),
+  aboutOpenUpdateBtn: $('aboutOpenUpdateBtn'),
+  checkUpdatesBtn: $('checkUpdatesBtn'),
+  updateModal: $('updateModal'),
+  updateModalBackdrop: $('updateModalBackdrop'),
+  closeUpdateModalBtn: $('closeUpdateModalBtn'),
+  updateCurrentVerText: $('updateCurrentVerText'),
+  updateLatestVerText: $('updateLatestVerText'),
+  updateNotesBox: $('updateNotesBox'),
+  updateDownloadZipBtn: $('updateDownloadZipBtn'),
+  updateCopyGitBtn: $('updateCopyGitBtn'),
+  updateViewGithubBtn: $('updateViewGithubBtn'),
+  updateReloadBtn: $('updateReloadBtn'),
+  updateLaterBtn: $('updateLaterBtn'),
   guideBtn: $('guideBtn'),
   langToggleBtn: $('langToggleBtn'),
   connBadge: $('connBadge'),
@@ -189,16 +226,24 @@ const els = {
 
   templateDescWrap: $('templateDescWrap'),
   rawDescWrap: $('rawDescWrap'),
+  tplPlatformBadge: $('tplPlatformBadge'),
   syncTemplateEnvBtn: $('syncTemplateEnvBtn'),
   fillCurrentUrlBtn: $('fillCurrentUrlBtn'),
   tplOsBrowserInput: $('tplOsBrowserInput'),
+  tplAppVersionInput: $('tplAppVersionInput'),
+  tplDeviceOsInput: $('tplDeviceOsInput'),
+  tplBrowserWebViewInput: $('tplBrowserWebViewInput'),
   tplAccountInput: $('tplAccountInput'),
   tplTenantInput: $('tplTenantInput'),
   tplModuleInput: $('tplModuleInput'),
+  tplPageUrlLabelText: $('tplPageUrlLabelText'),
+  tplPageUrlTag: $('tplPageUrlTag'),
   tplPageUrlInput: $('tplPageUrlInput'),
   tplStepsInput: $('tplStepsInput'),
   tplActualInput: $('tplActualInput'),
   tplExpectedInput: $('tplExpectedInput'),
+  tplTraceIdInput: $('tplTraceIdInput'),
+  tplApiCurlInput: $('tplApiCurlInput'),
   tplEvidenceInput: $('tplEvidenceInput'),
   descriptionInput: $('descriptionInput'),
   insertTemplateBtn: $('insertTemplateBtn'),
@@ -570,6 +615,7 @@ function applyLanguageUI(pref = state.config.language || 'auto', rerenderDynamic
   if (state.guideOpen) {
     renderGuideStep();
   }
+  renderUpdateUI();
 }
 
 // ==================== Storage ====================
@@ -582,7 +628,8 @@ async function loadStorage() {
     STORAGE_KEYS.FIELD_MEMORY,
     STORAGE_KEYS.LEARNED_REQUIRED,
     STORAGE_KEYS.TEMPLATE_MEMORY,
-    STORAGE_KEYS.ONBOARDING
+    STORAGE_KEYS.ONBOARDING,
+    STORAGE_KEYS.UPDATE_META
   ]);
 
   if (data[STORAGE_KEYS.CONFIG]) {
@@ -625,6 +672,9 @@ async function loadStorage() {
   if (data[STORAGE_KEYS.ONBOARDING] && typeof data[STORAGE_KEYS.ONBOARDING] === 'object') {
     state.onboardingCompleted = Boolean(data[STORAGE_KEYS.ONBOARDING].completed);
   }
+  if (data[STORAGE_KEYS.UPDATE_META] && typeof data[STORAGE_KEYS.UPDATE_META] === 'object') {
+    state.updateCheck.dismissedVersion = String(data[STORAGE_KEYS.UPDATE_META].dismissedVersion || '');
+  }
   if (data[STORAGE_KEYS.DRAFT]) {
     const draft = data[STORAGE_KEYS.DRAFT];
     if (draft.summary) els.summaryInput.value = draft.summary;
@@ -639,6 +689,12 @@ async function loadStorage() {
         els.tplOsBrowserInput.value = t.osBrowser;
         state.templateManualEdited.osBrowser = true;
       }
+      if (t.appVersion) els.tplAppVersionInput.value = t.appVersion;
+      if (t.deviceOs) els.tplDeviceOsInput.value = t.deviceOs;
+      if (t.browserWebView) {
+        els.tplBrowserWebViewInput.value = t.browserWebView;
+        state.templateManualEdited.browserWebView = true;
+      }
       if (t.accountInfo !== undefined && t.accountInfo !== '') els.tplAccountInput.value = t.accountInfo;
       if (t.tenantInfo !== undefined && t.tenantInfo !== '') els.tplTenantInput.value = t.tenantInfo;
       if (t.moduleScenario) els.tplModuleInput.value = t.moduleScenario;
@@ -649,6 +705,8 @@ async function loadStorage() {
       if (t.stepsToReproduce) els.tplStepsInput.value = t.stepsToReproduce;
       if (t.actualResult) els.tplActualInput.value = t.actualResult;
       if (t.expectedResult) els.tplExpectedInput.value = t.expectedResult;
+      if (t.traceId) els.tplTraceIdInput.value = t.traceId;
+      if (t.apiCurl) els.tplApiCurlInput.value = t.apiCurl;
       if (t.evidence) els.tplEvidenceInput.value = t.evidence;
     }
   }
@@ -660,7 +718,11 @@ async function saveConfig() {
 
 function readBugTemplateFromForm() {
   return {
+    platform: getActiveTemplatePlatform(),
     osBrowser: els.tplOsBrowserInput.value.trim(),
+    appVersion: els.tplAppVersionInput.value.trim(),
+    deviceOs: els.tplDeviceOsInput.value.trim(),
+    browserWebView: els.tplBrowserWebViewInput.value.trim(),
     accountInfo: els.tplAccountInput.value.trim(),
     tenantInfo: els.tplTenantInput.value.trim(),
     moduleScenario: els.tplModuleInput.value.trim(),
@@ -668,6 +730,8 @@ function readBugTemplateFromForm() {
     stepsToReproduce: els.tplStepsInput.value,
     actualResult: els.tplActualInput.value.trim(),
     expectedResult: els.tplExpectedInput.value.trim(),
+    traceId: els.tplTraceIdInput.value.trim(),
+    apiCurl: els.tplApiCurlInput.value.trim(),
     evidence: els.tplEvidenceInput.value.trim()
   };
 }
@@ -814,11 +878,16 @@ function syncTemplateAndDynamicEnvFromCapture(force = false) {
 
   if (force) {
     state.templateManualEdited.osBrowser = false;
+    state.templateManualEdited.browserWebView = false;
     state.templateManualEdited.pageUrl = false;
   }
 
   if ((force || !state.templateManualEdited.osBrowser) && env.userAgent) {
     els.tplOsBrowserInput.value = env.userAgent;
+  }
+
+  if ((force || !state.templateManualEdited.browserWebView) && env.userAgent) {
+    els.tplBrowserWebViewInput.value = env.userAgent;
   }
 
   const capturedUrl = String(env.url || '').trim();
@@ -864,7 +933,11 @@ function syncTemplateAndDynamicEnvFromCapture(force = false) {
     }
     if (changed) {
       renderRequiredFields();
+    } else {
+      syncTemplateFieldsForPlatform();
     }
+  } else {
+    syncTemplateFieldsForPlatform();
   }
 }
 
@@ -1835,7 +1908,53 @@ function isCountryField(field) {
 
 function isClientTerminalField(field) {
   const name = String(field?.name || '');
-  return /(client\s*terminal|终端)/i.test(name) && !/\(old\)|（旧）/i.test(name);
+  return /(^platform$|平台|client\s*terminal|终端)/i.test(name) && !/\(old\)|（旧）|deprecated|废弃/i.test(name);
+}
+
+function getSelectedPlatformDisplayLabel() {
+  const field = state.allCreateFields.find(isClientTerminalField);
+  if (!field) return '';
+  const rawVal = state.dynamicFieldValues[field.fieldId];
+  if (!rawVal) return '';
+  const firstKey = Array.isArray(rawVal) ? rawVal[0] : typeof rawVal === 'object' ? rawVal.parentId : rawVal;
+  if (!firstKey) return '';
+  const matched = (field.allowedValues || []).find((opt) => getOptionKey(opt) === String(firstKey));
+  return matched ? matched.label : String(firstKey);
+}
+
+function getActiveTemplatePlatform() {
+  const label = getSelectedPlatformDisplayLabel();
+  if (label) return normalizeTemplatePlatform(label);
+  if (state.pageEnv) return normalizeTemplatePlatform(inferClientTerminalFromEnv(state.pageEnv));
+  return 'pc-web';
+}
+
+function syncTemplateFieldsForPlatform() {
+  const platform = getActiveTemplatePlatform();
+  const displayName =
+    getSelectedPlatformDisplayLabel() ||
+    (platform === 'app' ? 'app' : platform === 'mobile-web' ? 'mobile-web' : 'PC-web');
+
+  if (els.tplPlatformBadge) {
+    els.tplPlatformBadge.textContent = displayName;
+  }
+
+  if (els.templateDescWrap) {
+    els.templateDescWrap.querySelectorAll('[data-tpl-platforms]').forEach((node) => {
+      const allowed = String(node.dataset.tplPlatforms || '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      node.classList.toggle('hidden', !allowed.includes(platform));
+    });
+  }
+
+  if (els.tplPageUrlLabelText) {
+    els.tplPageUrlLabelText.textContent = platform === 'app' ? 'Page URL' : 'Affected Page URL';
+  }
+  if (els.tplPageUrlTag) {
+    els.tplPageUrlTag.textContent = platform === 'app' ? 'If link available' : 'If available';
+  }
 }
 
 function isReproRateField(field) {
@@ -2636,6 +2755,7 @@ function renderRequiredFields() {
   els.requiredFieldsContainer.innerHTML = sections.join('');
 
   updateEnvMismatchAlert();
+  syncTemplateFieldsForPlatform();
 }
 
 function getSelectedEnvDisplayLabel(envField) {
@@ -3565,16 +3685,26 @@ function renderAttachments() {
         actionBtnHtml = `<button type="button" class="btn-link" data-att-preview-video="${escapeHtml(att.id)}">${escapeHtml(t('attPreviewBtn'))}</button>`;
       }
 
+      const failedBadgeHtml = att.uploadError
+        ? `<span class="att-badge att-badge--error" title="${escapeHtml(att.uploadError)}">${escapeHtml(t('attFailedBadge'))}</span>`
+        : '';
+      const retryBtnHtml = att.failedIssueKey
+        ? `<button type="button" class="btn-link" data-att-retry="${escapeHtml(att.id)}" title="${escapeHtml(att.uploadError || '')}">${escapeHtml(t('attRetryBtn'))}</button>`
+        : '';
+
       return `
-        <div class="att-card">
+        <div class="att-card${att.uploadError ? ' att-card--failed' : ''}">
           <div class="att-thumb-wrap">
             ${thumbHtml}
+            ${failedBadgeHtml}
             ${sizeStr ? `<span class="att-size">${escapeHtml(sizeStr)}</span>` : ''}
           </div>
           <div class="att-foot">
-            <div class="att-name" title="${escapeHtml(att.name)}">${escapeHtml(att.name)}</div>
+            <div class="att-name" title="${escapeHtml(att.uploadError ? `${att.name} — ${att.uploadError}` : att.name)}">${escapeHtml(att.name)}</div>
             <div class="att-btns">
               ${actionBtnHtml}
+              ${retryBtnHtml}
+              <button type="button" class="btn-link" data-att-download="${escapeHtml(att.id)}">${escapeHtml(t('attDownloadBtn'))}</button>
               <button type="button" class="btn-link btn-link--muted" data-att-remove="${escapeHtml(att.id)}">${escapeHtml(t('attRemoveBtn'))}</button>
             </div>
           </div>
@@ -3835,13 +3965,19 @@ async function submitBug() {
   const warnings = Array.isArray(res.warnings) ? [...res.warnings] : [];
   const pendingAttachments = state.attachments.slice();
 
+  const failedAttachmentIds = new Set();
   for (let i = 0; i < pendingAttachments.length; i++) {
     const att = pendingAttachments[i];
     els.submitBugBtn.textContent = t('uploadingAttBtn', { i: i + 1, total: pendingAttachments.length });
     try {
       await uploadAttachment(state.config, issue.key, att.file, att.name);
+      delete att.uploadError;
+      delete att.failedIssueKey;
       attachmentResults.push({ ok: true, name: att.name });
     } catch (err) {
+      failedAttachmentIds.add(att.id);
+      att.uploadError = err.message;
+      att.failedIssueKey = issue.key;
       attachmentResults.push({ ok: false, name: att.name, error: err.message });
       warnings.push(t('toastUploadAttFailed', { name: att.name, err: err.message }));
     }
@@ -3935,14 +4071,30 @@ async function submitBug() {
   els.tplStepsInput.value = '';
   els.tplActualInput.value = '';
   els.tplExpectedInput.value = '';
+  els.tplTraceIdInput.value = '';
+  els.tplApiCurlInput.value = '';
   els.tplEvidenceInput.value = '';
   state.dynamicManualEdited.clear();
   state.selectedSuccessNetIds.clear();
   state.manualNetwork = [];
   renderNetworkSection();
   syncTemplateAndDynamicEnvFromCapture(false);
-  clearAllAttachments();
-  showToast(t('toastBugCreated', { key: issue.key }), 'success');
+  if (failedAttachmentIds.size > 0) {
+    const kept = [];
+    for (const att of state.attachments) {
+      if (failedAttachmentIds.has(att.id)) {
+        kept.push(att);
+      } else {
+        revokeAttachmentUrl(att);
+      }
+    }
+    state.attachments = kept;
+    renderAttachments();
+    showToast(t('toastBugCreatedAttKept', { key: issue.key, n: failedAttachmentIds.size }), 'info', 4500);
+  } else {
+    clearAllAttachments();
+    showToast(t('toastBugCreated', { key: issue.key }), 'success');
+  }
 }
 
 // ==================== Clone Bug (Basic Info + Bug Fields + Description only) ====================
@@ -3969,6 +4121,8 @@ function parseTemplateFromJiraDescription(rawDesc) {
 
   const isTemplate =
     /OS\s*&\s*Browser\s*Version/i.test(body) ||
+    /App\s*Name,\s*Version\s*&\s*Build/i.test(body) ||
+    /Device\s*&\s*OS\s*Version/i.test(body) ||
     /Steps\s*to\s*Reproduce/i.test(body) ||
     /Actual\s*Result/i.test(body);
 
@@ -3977,20 +4131,29 @@ function parseTemplateFromJiraDescription(rawDesc) {
     return { descriptionMode: 'raw', bugTemplate: null, description: cleanedRaw };
   }
 
+  const labelTail = '(?:[^:\\n]|\\{color:[^}]+\\})*:\\s*(.*)$';
   const fieldDefs = [
-    { key: 'osBrowser', re: /^OS\s*&\s*Browser\s*Version[^:\n]*:\s*(.*)$/i },
-    { key: 'accountInfo', re: /^Account\s*Information[^:\n]*:\s*(.*)$/i },
-    { key: 'tenantInfo', re: /^Tenant\s*Information[^:\n]*:\s*(.*)$/i },
-    { key: 'moduleScenario', re: /^Module\s*or\s*Business\s*Scenario[^:\n]*:\s*(.*)$/i },
-    { key: 'affectedPageUrl', re: /^Affected\s*Page\s*URL[^:\n]*:\s*(.*)$/i },
-    { key: 'stepsToReproduce', re: /^Steps\s*to\s*Reproduce[^:\n]*:\s*(.*)$/i },
-    { key: 'actualResult', re: /^Actual\s*Result[^:\n]*:\s*(.*)$/i },
-    { key: 'expectedResult', re: /^Expected\s*Result[^:\n]*:\s*(.*)$/i },
-    { key: 'evidence', re: /^Evidence[^:\n]*:\s*(.*)$/i }
+    { key: 'osBrowser', re: new RegExp(`^OS\\s*&\\s*Browser\\s*Version${labelTail}`, 'i') },
+    { key: 'appVersion', re: new RegExp(`^App\\s*Name,\\s*Version\\s*&\\s*Build${labelTail}`, 'i') },
+    { key: 'deviceOs', re: new RegExp(`^Device\\s*&\\s*OS\\s*Version${labelTail}`, 'i') },
+    { key: 'browserWebView', re: new RegExp(`^Browser\\s*/\\s*WebView\\s*&\\s*Version${labelTail}`, 'i') },
+    { key: 'accountInfo', re: new RegExp(`^Account\\s*Information${labelTail}`, 'i') },
+    { key: 'tenantInfo', re: new RegExp(`^Tenant\\s*Information${labelTail}`, 'i') },
+    { key: 'moduleScenario', re: new RegExp(`^Module\\s*or\\s*Business\\s*Scenario${labelTail}`, 'i') },
+    { key: 'affectedPageUrl', re: new RegExp(`^(?:Affected\\s*)?Page\\s*URL${labelTail}`, 'i') },
+    { key: 'stepsToReproduce', re: new RegExp(`^Steps\\s*to\\s*Reproduce${labelTail}`, 'i') },
+    { key: 'actualResult', re: new RegExp(`^Actual\\s*Result${labelTail}`, 'i') },
+    { key: 'expectedResult', re: new RegExp(`^Expected\\s*Result${labelTail}`, 'i') },
+    { key: 'traceId', re: new RegExp(`^Trace\\s*ID${labelTail}`, 'i') },
+    { key: 'apiCurl', re: new RegExp(`^API\\s*cURL${labelTail}`, 'i') },
+    { key: 'evidence', re: new RegExp(`^(?:Screenshot\\s*/\\s*Video\\s*/\\s*Log|Evidence)${labelTail}`, 'i') }
   ];
 
   const tpl = {
     osBrowser: '',
+    appVersion: '',
+    deviceOs: '',
+    browserWebView: '',
     accountInfo: '',
     tenantInfo: '',
     moduleScenario: '',
@@ -3998,6 +4161,8 @@ function parseTemplateFromJiraDescription(rawDesc) {
     stepsToReproduce: '',
     actualResult: '',
     expectedResult: '',
+    traceId: '',
+    apiCurl: '',
     evidence: ''
   };
 
@@ -4035,6 +4200,11 @@ function parseTemplateFromJiraDescription(rawDesc) {
         .map((l) => l.replace(/^\s*(?:#|\d+[.)、])\s*/, '').trim())
         .filter((l) => l && l !== '-');
       joined = stepLines.join('\n');
+    } else if (def.key === 'apiCurl') {
+      joined = joined
+        .replace(/^\{code(?::[^}]*)?\}\s*/i, '')
+        .replace(/\s*\{code\}\s*$/i, '')
+        .trim();
     } else if (def.key === 'evidence') {
       // Remove auto-appended attachment notes since attachments are not copied
       joined = joined
@@ -4263,6 +4433,9 @@ async function cloneBugRecordToForm(record) {
   if (descMode === 'template' && cloneData.bugTemplate) {
     const tpl = cloneData.bugTemplate;
     els.tplOsBrowserInput.value = tpl.osBrowser || '';
+    els.tplAppVersionInput.value = tpl.appVersion || '';
+    els.tplDeviceOsInput.value = tpl.deviceOs || '';
+    els.tplBrowserWebViewInput.value = tpl.browserWebView || '';
     els.tplAccountInput.value = tpl.accountInfo || '';
     els.tplTenantInput.value = tpl.tenantInfo || '';
     els.tplModuleInput.value = tpl.moduleScenario || '';
@@ -4270,11 +4443,15 @@ async function cloneBugRecordToForm(record) {
     els.tplStepsInput.value = tpl.stepsToReproduce || '';
     els.tplActualInput.value = tpl.actualResult || '';
     els.tplExpectedInput.value = tpl.expectedResult || '';
+    els.tplTraceIdInput.value = tpl.traceId || '';
+    els.tplApiCurlInput.value = tpl.apiCurl || '';
     els.tplEvidenceInput.value = tpl.evidence || '';
     state.templateManualEdited = {
       osBrowser: Boolean(tpl.osBrowser),
+      browserWebView: Boolean(tpl.browserWebView),
       pageUrl: Boolean(tpl.affectedPageUrl)
     };
+    syncTemplateFieldsForPlatform();
   } else {
     els.descriptionInput.value = cloneData.description || '';
     els.includeEnvCheck.checked = Boolean(cloneData.includeEnv);
@@ -6897,6 +7074,70 @@ function bindEvents() {
   if (els.guideBtn) {
     els.guideBtn.addEventListener('click', () => openGuide(0));
   }
+
+  // GitHub silent update check & click-to-update modal events
+  if (els.updateBtn) {
+    els.updateBtn.addEventListener('click', () => openUpdateModal());
+  }
+  if (els.updateBannerActionBtn) {
+    els.updateBannerActionBtn.addEventListener('click', () => openUpdateModal());
+  }
+  if (els.updateBannerDismissBtn) {
+    els.updateBannerDismissBtn.addEventListener('click', () => dismissUpdateBanner());
+  }
+  if (els.aboutOpenUpdateBtn) {
+    els.aboutOpenUpdateBtn.addEventListener('click', () => openUpdateModal());
+  }
+  if (els.checkUpdatesBtn) {
+    els.checkUpdatesBtn.addEventListener('click', () =>
+      checkForExtensionUpdate({ silent: false, openModalOnUpdate: true })
+    );
+  }
+  if (els.closeUpdateModalBtn) {
+    els.closeUpdateModalBtn.addEventListener('click', () => closeUpdateModal());
+  }
+  if (els.updateLaterBtn) {
+    els.updateLaterBtn.addEventListener('click', () => closeUpdateModal());
+  }
+  if (els.updateModalBackdrop) {
+    els.updateModalBackdrop.addEventListener('click', () => closeUpdateModal());
+  }
+  if (els.updateDownloadZipBtn) {
+    els.updateDownloadZipBtn.addEventListener('click', () => {
+      const url = state.updateCheck.downloadUrl;
+      if (url) {
+        chrome.tabs.create({ url });
+        showToast(t('toastUpdateDownloadStarted'), 'info', 4200);
+      }
+    });
+  }
+  if (els.updateCopyGitBtn) {
+    els.updateCopyGitBtn.addEventListener('click', async () => {
+      const cmd = state.updateCheck.gitPullCmd || 'git pull origin main';
+      try {
+        await navigator.clipboard.writeText(cmd);
+        showToast(t('toastUpdateCopiedGit', { cmd }), 'success', 2800);
+      } catch {
+        showToast(cmd, 'info', 3500);
+      }
+    });
+  }
+  if (els.updateViewGithubBtn) {
+    els.updateViewGithubBtn.addEventListener('click', () => {
+      const url = state.updateCheck.releaseUrl || state.updateCheck.repoUrl;
+      if (url) chrome.tabs.create({ url });
+    });
+  }
+  if (els.updateReloadBtn) {
+    els.updateReloadBtn.addEventListener('click', () => {
+      chrome.runtime.reload();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.updateModal && !els.updateModal.classList.contains('hidden')) {
+      closeUpdateModal();
+    }
+  });
   if (els.guideCloseBtn) {
     els.guideCloseBtn.addEventListener('click', () => closeGuide());
   }
@@ -7163,6 +7404,10 @@ function bindEvents() {
       saveCurrentFieldMemory();
       const fieldMeta = state.allCreateFields.find((f) => f.fieldId === fid);
       if (isEnvField(fieldMeta)) updateEnvMismatchAlert();
+      if (isClientTerminalField(fieldMeta)) {
+        syncTemplateFieldsForPlatform();
+        scheduleSaveDraft();
+      }
     }
   });
 
@@ -7262,6 +7507,10 @@ function bindEvents() {
     state.templateManualEdited.osBrowser = true;
     scheduleSaveDraft();
   });
+  els.tplBrowserWebViewInput.addEventListener('input', () => {
+    state.templateManualEdited.browserWebView = true;
+    scheduleSaveDraft();
+  });
   els.tplPageUrlInput.addEventListener('input', () => {
     state.templateManualEdited.pageUrl = true;
     scheduleSaveDraft();
@@ -7274,9 +7523,17 @@ function bindEvents() {
     saveTemplateMemory();
     scheduleSaveDraft();
   });
-  [els.tplModuleInput, els.tplStepsInput, els.tplActualInput, els.tplExpectedInput, els.tplEvidenceInput].forEach(
-    (input) => input.addEventListener('input', scheduleSaveDraft)
-  );
+  [
+    els.tplAppVersionInput,
+    els.tplDeviceOsInput,
+    els.tplModuleInput,
+    els.tplStepsInput,
+    els.tplActualInput,
+    els.tplExpectedInput,
+    els.tplTraceIdInput,
+    els.tplApiCurlInput,
+    els.tplEvidenceInput
+  ].forEach((input) => input.addEventListener('input', scheduleSaveDraft));
 
   // Title fill shortcut
   els.fillTitleFromErrorBtn.addEventListener('click', () => {
@@ -7772,6 +8029,44 @@ function bindEvents() {
     const previewVideoBtn = e.target.closest('[data-att-preview-video]');
     if (previewVideoBtn) {
       openVideoPreview(previewVideoBtn.dataset.attPreviewVideo);
+      return;
+    }
+    const downloadBtn = e.target.closest('[data-att-download]');
+    if (downloadBtn) {
+      const target = state.attachments.find((a) => a.id === downloadBtn.dataset.attDownload);
+      if (target?.file) {
+        const tempUrl = target.previewUrl || URL.createObjectURL(target.file);
+        const a = document.createElement('a');
+        a.href = tempUrl;
+        a.download = target.name || 'attachment';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        if (!target.previewUrl) {
+          setTimeout(() => URL.revokeObjectURL(tempUrl), 1000);
+        }
+      }
+      return;
+    }
+    const retryBtn = e.target.closest('[data-att-retry]');
+    if (retryBtn) {
+      const target = state.attachments.find((a) => a.id === retryBtn.dataset.attRetry);
+      if (target?.file && target.failedIssueKey) {
+        retryBtn.disabled = true;
+        uploadAttachment(state.config, target.failedIssueKey, target.file, target.name)
+          .then(() => {
+            const issueKey = target.failedIssueKey;
+            revokeAttachmentUrl(target);
+            state.attachments = state.attachments.filter((a) => a.id !== target.id);
+            renderAttachments();
+            showToast(t('toastRetryAttOk', { name: target.name, key: issueKey }), 'success', 3000);
+          })
+          .catch((err) => {
+            target.uploadError = err.message;
+            renderAttachments();
+            showToast(t('toastUploadAttFailed', { name: target.name, err: err.message }), 'error', 4200);
+          });
+      }
     }
   });
 
@@ -8031,13 +8326,18 @@ function bindEvents() {
     els.summaryInput.value = '';
     els.descriptionInput.value = '';
     els.labelsInput.value = '';
+    els.tplAppVersionInput.value = '';
+    els.tplDeviceOsInput.value = '';
+    els.tplBrowserWebViewInput.value = '';
     els.tplModuleInput.value = '';
     els.tplPageUrlInput.value = '';
     els.tplStepsInput.value = '';
     els.tplActualInput.value = '';
     els.tplExpectedInput.value = '';
+    els.tplTraceIdInput.value = '';
+    els.tplApiCurlInput.value = '';
     els.tplEvidenceInput.value = '';
-    state.templateManualEdited = { osBrowser: false, pageUrl: false };
+    state.templateManualEdited = { osBrowser: false, browserWebView: false, pageUrl: false };
     state.dynamicManualEdited.clear();
     state.selectedSuccessNetIds.clear();
     state.manualNetwork = [];
@@ -8658,6 +8958,152 @@ async function runStartupAuthCheck({ fromManualRecheck = false } = {}) {
   return connected;
 }
 
+// ==================== GitHub Extension Update Check ====================
+function renderUpdateUI() {
+  const info = state.updateCheck;
+  const current = info.currentVersion || '1.0.0';
+  const latest = info.latestVersion || current;
+  const hasUpdate = Boolean(info.hasUpdate && info.latestVersion);
+
+  if (els.updateBtn) {
+    els.updateBtn.classList.toggle('hidden', !hasUpdate);
+    if (hasUpdate) {
+      const tip = t('updateHeaderTooltip', { current, latest });
+      els.updateBtn.title = tip;
+      els.updateBtn.setAttribute('aria-label', tip);
+    }
+  }
+
+  if (els.updateBanner) {
+    const showBanner = hasUpdate && info.dismissedVersion !== latest;
+    els.updateBanner.classList.toggle('hidden', !showBanner);
+    if (showBanner && els.updateBannerText) {
+      els.updateBannerText.textContent = t('updateBannerText', { current, latest });
+    }
+  }
+
+  if (els.aboutCurrentVersion) {
+    els.aboutCurrentVersion.textContent = `v${current}`;
+  }
+  if (els.aboutUpdateDot) {
+    els.aboutUpdateDot.classList.toggle('hidden', !hasUpdate);
+  }
+  if (els.aboutOpenUpdateBtn) {
+    els.aboutOpenUpdateBtn.classList.toggle('hidden', !hasUpdate);
+  }
+  if (els.checkUpdatesBtn) {
+    const isChecking = info.status === 'checking';
+    els.checkUpdatesBtn.disabled = isChecking;
+    els.checkUpdatesBtn.textContent = isChecking ? t('checkingUpdatesBtn') : t('checkUpdatesBtn');
+  }
+  if (els.aboutUpdateStatus) {
+    els.aboutUpdateStatus.classList.toggle('is-available', hasUpdate);
+    if (info.status === 'checking') {
+      els.aboutUpdateStatus.textContent = t('aboutStatusChecking');
+    } else if (hasUpdate) {
+      els.aboutUpdateStatus.textContent = t('aboutStatusAvailable', { latest });
+    } else if (info.status === 'latest') {
+      els.aboutUpdateStatus.textContent = t('aboutStatusLatest', { current });
+    } else if (info.status === 'error') {
+      els.aboutUpdateStatus.textContent = t('aboutStatusFailed', { err: info.error || t('unknownError') });
+    } else {
+      els.aboutUpdateStatus.textContent = t('aboutStatusIdle');
+    }
+  }
+
+  if (els.updateModal && !els.updateModal.classList.contains('hidden')) {
+    syncUpdateModalContent();
+  }
+}
+
+function syncUpdateModalContent() {
+  const info = state.updateCheck;
+  const current = info.currentVersion || '1.0.0';
+  const latest = info.latestVersion || current;
+
+  if (els.updateCurrentVerText) {
+    els.updateCurrentVerText.textContent = `v${current}`;
+  }
+  if (els.updateLatestVerText) {
+    els.updateLatestVerText.textContent = `v${latest}`;
+  }
+  if (els.updateNotesBox) {
+    els.updateNotesBox.textContent = info.releaseNotes || t('updateNotesDefault');
+  }
+}
+
+function openUpdateModal() {
+  if (!els.updateModal) return;
+  syncUpdateModalContent();
+  els.updateModal.classList.remove('hidden');
+}
+
+function closeUpdateModal() {
+  if (!els.updateModal) return;
+  els.updateModal.classList.add('hidden');
+}
+
+async function dismissUpdateBanner() {
+  const latest = state.updateCheck.latestVersion;
+  if (latest) {
+    state.updateCheck.dismissedVersion = latest;
+    try {
+      await chrome.storage.local.set({
+        [STORAGE_KEYS.UPDATE_META]: { dismissedVersion: latest }
+      });
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  renderUpdateUI();
+}
+
+async function checkForExtensionUpdate({ silent = true, openModalOnUpdate = false } = {}) {
+  if (state.updateCheck.status === 'checking') return false;
+  state.updateCheck.status = 'checking';
+  state.updateCheck.error = '';
+  renderUpdateUI();
+
+  try {
+    const res = await sendRuntimeMessage({ type: 'CHECK_EXTENSION_UPDATE' });
+    if (!res?.ok) {
+      state.updateCheck.status = 'error';
+      state.updateCheck.error = res?.error || t('unknownError');
+      renderUpdateUI();
+      if (!silent) {
+        showToast(t('toastUpdateCheckFailed', { err: state.updateCheck.error }), 'error', 3600);
+      }
+      return false;
+    }
+
+    state.updateCheck.currentVersion = res.currentVersion || state.updateCheck.currentVersion;
+    state.updateCheck.latestVersion = res.latestVersion || state.updateCheck.currentVersion;
+    state.updateCheck.hasUpdate = Boolean(res.hasUpdate);
+    state.updateCheck.releaseNotes = res.releaseNotes || '';
+    state.updateCheck.releaseUrl = res.releaseUrl || state.updateCheck.repoUrl;
+    state.updateCheck.downloadUrl = res.downloadUrl || state.updateCheck.downloadUrl;
+    state.updateCheck.repoUrl = res.repoUrl || state.updateCheck.repoUrl;
+    state.updateCheck.gitPullCmd = res.gitPullCmd || 'git pull origin main';
+    state.updateCheck.status = res.hasUpdate ? 'available' : 'latest';
+    renderUpdateUI();
+
+    if (res.hasUpdate && openModalOnUpdate) {
+      openUpdateModal();
+    } else if (!res.hasUpdate && !silent) {
+      showToast(t('toastUpdateUpToDate', { current: state.updateCheck.currentVersion }), 'success', 2800);
+    }
+    return Boolean(res.hasUpdate);
+  } catch (err) {
+    state.updateCheck.status = 'error';
+    state.updateCheck.error = err?.message || t('unknownError');
+    renderUpdateUI();
+    if (!silent) {
+      showToast(t('toastUpdateCheckFailed', { err: state.updateCheck.error }), 'error', 3600);
+    }
+    return false;
+  }
+}
+
 // ==================== Bootstrap ====================
 async function init() {
   // Apply system language immediately to prevent flash before storage loads
@@ -8667,8 +9113,12 @@ async function init() {
   applyLanguageUI(state.config.language || 'auto', false);
   syncSettingsFormFromState();
   updateConnectionBadge();
+  renderUpdateUI();
   renderRecentRequirements();
   renderHistory();
+
+  // Silently check GitHub for newer extension version on every open (non-blocking)
+  void checkForExtensionUpdate({ silent: true });
 
   // Default directly on Bug module as requested
   switchTab('bug');

@@ -840,10 +840,140 @@ async function handleSubmitBug(config, payload) {
   return report;
 }
 
+const GITHUB_UPDATE_CONFIG = {
+  owner: 'Asiyaka',
+  repo: 'jira-bug-extension',
+  branch: 'main'
+};
+
+function normalizeSemver(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^v/i, '')
+    .split(/[-+]/)[0];
+}
+
+function compareSemver(a, b) {
+  const pa = normalizeSemver(a)
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
+  const pb = normalizeSemver(b)
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      ...options,
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function checkExtensionUpdate() {
+  const { owner, repo, branch } = GITHUB_UPDATE_CONFIG;
+  const currentVersion = normalizeSemver(chrome.runtime.getManifest()?.version || '0.0.0');
+  const repoUrl = `https://github.com/${owner}/${repo}`;
+  const mainZipUrl = `${repoUrl}/archive/refs/heads/${branch}.zip`;
+  const rawManifestUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/manifest.json`;
+  const releaseApiUrl = `https://api.github.com/repos/${owner}/${repo}/releases/latest`;
+
+  const [manifestRes, releaseRes] = await Promise.allSettled([
+    fetchJsonWithTimeout(rawManifestUrl, {}, 6000),
+    fetchJsonWithTimeout(
+      releaseApiUrl,
+      { headers: { Accept: 'application/vnd.github+json' } },
+      5000
+    )
+  ]);
+
+  let manifestVersion = '';
+  if (manifestRes.status === 'fulfilled' && manifestRes.value?.version) {
+    manifestVersion = normalizeSemver(manifestRes.value.version);
+  }
+
+  let releaseVersion = '';
+  let releaseNotes = '';
+  let releaseUrl = '';
+  let releaseZipUrl = '';
+  let publishedAt = '';
+  if (releaseRes.status === 'fulfilled' && releaseRes.value?.tag_name) {
+    const rel = releaseRes.value;
+    releaseVersion = normalizeSemver(rel.tag_name);
+    releaseNotes = String(rel.body || '').trim();
+    releaseUrl = String(rel.html_url || '').trim();
+    publishedAt = String(rel.published_at || '').trim();
+    const zipAsset = Array.isArray(rel.assets)
+      ? rel.assets.find((a) => /\.zip$/i.test(String(a?.name || '')) && a?.browser_download_url)
+      : null;
+    if (zipAsset?.browser_download_url) {
+      releaseZipUrl = String(zipAsset.browser_download_url);
+    }
+  }
+
+  if (!manifestVersion && !releaseVersion) {
+    const reason =
+      manifestRes.status === 'rejected'
+        ? manifestRes.reason?.message || 'Network error'
+        : 'Unable to read remote version';
+    return { ok: false, currentVersion, error: reason };
+  }
+
+  let latestVersion = manifestVersion || releaseVersion;
+  let source = manifestVersion ? 'manifest' : 'release';
+  if (releaseVersion && (!manifestVersion || compareSemver(releaseVersion, manifestVersion) >= 0)) {
+    latestVersion = releaseVersion;
+    source = 'release';
+  }
+
+  const hasUpdate = compareSemver(latestVersion, currentVersion) > 0;
+  return {
+    ok: true,
+    hasUpdate,
+    currentVersion,
+    latestVersion,
+    source,
+    releaseNotes: source === 'release' ? releaseNotes : '',
+    releaseUrl: source === 'release' && releaseUrl ? releaseUrl : `${repoUrl}/commits/${branch}`,
+    downloadUrl: source === 'release' && releaseZipUrl ? releaseZipUrl : mainZipUrl,
+    repoUrl,
+    gitPullCmd: `git pull origin ${branch}`,
+    publishedAt,
+    checkedAt: new Date().toISOString()
+  };
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message !== 'object') return;
 
   const { type } = message;
+
+  if (type === 'CHECK_EXTENSION_UPDATE') {
+    checkExtensionUpdate()
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || 'Update check failed' }));
+    return true;
+  }
 
   if (type === 'COLLECT_TAB_CAPTURE') {
     collectTabCapture(message.tabId, message.tabUrl)

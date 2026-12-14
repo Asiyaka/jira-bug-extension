@@ -16,6 +16,10 @@
           <span class="brand-title" data-i18n="brandTitle">Jira Bug Helper</span>
         </div>
         <div class="header-right">
+          <button id="updateBtn" class="update-header-btn hidden" type="button" data-i18n-title="updateAvailableTitle" title="New version available — click to update" aria-label="New version available">
+            <span class="update-header-icon" aria-hidden="true">↑</span>
+            <span class="update-red-dot" aria-hidden="true"></span>
+          </button>
           <button id="guideBtn" class="guide-help-btn" type="button" data-i18n-title="guideBtnTitle" title="Quick Start Guide" aria-label="Quick Start Guide">
             ?
           </button>
@@ -56,6 +60,18 @@
         <span id="statNetworkSuccess" class="stat-pill stat-pill--neutral">OK APIs 0</span>
       </div>
       <div id="captureHint" class="context-hint hidden"></div>
+    </div>
+
+    <!-- Silent Update Notice Banner (shown only when a newer GitHub version is found) -->
+    <div id="updateBanner" class="update-banner hidden" role="status">
+      <div class="update-banner-left">
+        <span class="update-banner-dot" aria-hidden="true"></span>
+        <span id="updateBannerText" class="update-banner-text"></span>
+      </div>
+      <div class="update-banner-actions">
+        <button id="updateBannerActionBtn" type="button" class="btn btn-xs btn-primary" data-i18n="updateNowBtn">Update</button>
+        <button id="updateBannerDismissBtn" type="button" class="icon-btn update-banner-close" data-i18n-title="closeTitle" title="Close">✕</button>
+      </div>
     </div>
 
     <!-- Toast Container -->
@@ -245,16 +261,16 @@
               </div>
             </div>
 
-            <!-- Template Mode (matches Jira Bug creation template, e.g. CS-29858) -->
+            <!-- Template Mode (Platform-aware Jira Bug creation template: PC-web / mobile-web / app) -->
             <div id="templateDescWrap">
               <div class="tpl-section-head">
-                <span class="tpl-section-title">🌍 1. Environment</span>
-                <button type="button" id="syncTemplateEnvBtn" class="btn-link" data-i18n="syncPageBtn" data-i18n-title="syncPageTitle" title="Sync OS/Browser UA, Page URL, Client Terminal, and Occurred At from active tab">
+                <span class="tpl-section-title">🌍 1. Environment <span id="tplPlatformBadge" class="mini-badge">PC-web</span></span>
+                <button type="button" id="syncTemplateEnvBtn" class="btn-link" data-i18n="syncPageBtn" data-i18n-title="syncPageTitle" title="Sync OS/Browser UA, Page URL, Platform, and Occurred At from active tab">
                   ↻ Sync Page
                 </button>
               </div>
 
-              <div class="form-field">
+              <div class="form-field" data-tpl-platforms="pc-web">
                 <label class="label"><span class="tpl-emoji" aria-hidden="true">💻</span>OS &amp; Browser Version <span class="tpl-cn-hint">系统与浏览器</span><span class="tpl-tag">Required</span></label>
                 <input
                   id="tplOsBrowserInput"
@@ -262,6 +278,42 @@
                   class="input"
                   data-i18n-placeholder="tplOsPlaceholder"
                   placeholder="Auto-filled from active browser UA (editable)"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field hidden" data-tpl-platforms="app">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">📱</span>App Name, Version &amp; Build <span class="tpl-cn-hint">App 名称、版本与构建号</span><span class="tpl-tag">Required</span></label>
+                <input
+                  id="tplAppVersionInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="tplAppVersionPlaceholder"
+                  placeholder="e.g. FUSE PRO v3.2.1 (Build 108)"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field hidden" data-tpl-platforms="mobile-web app">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">📲</span>Device &amp; OS Version <span class="tpl-cn-hint">设备型号与系统版本</span><span class="tpl-tag">Required</span></label>
+                <input
+                  id="tplDeviceOsInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="tplDeviceOsPlaceholder"
+                  placeholder="e.g. iPhone 15 Pro / iOS 18.2"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field hidden" data-tpl-platforms="mobile-web">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">🌐</span>Browser / WebView &amp; Version <span class="tpl-cn-hint">浏览器 / WebView 与版本</span><span class="tpl-tag">Required</span></label>
+                <input
+                  id="tplBrowserWebViewInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="tplBrowserWebViewPlaceholder"
+                  placeholder="e.g. Safari 18.2 / Chrome Mobile 131 / App WebView"
                   autocomplete="off"
                 />
               </div>
@@ -279,7 +331,7 @@
                   />
                 </div>
                 <div class="form-field">
-                  <label class="label"><span class="tpl-emoji" aria-hidden="true">🏢</span>Tenant Information <span class="tpl-cn-hint">租户</span><span class="tpl-tag tpl-tag--opt">Optional</span></label>
+                  <label class="label"><span class="tpl-emoji" aria-hidden="true">🏢</span>Tenant Information <span class="tpl-cn-hint">租户</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
                   <input
                     id="tplTenantInput"
                     type="text"
@@ -309,7 +361,7 @@
 
               <div class="form-field">
                 <div class="label-row">
-                  <label class="label"><span class="tpl-emoji" aria-hidden="true">🔗</span>Affected Page URL <span class="tpl-cn-hint">问题页面链接</span><span class="tpl-tag tpl-tag--opt">If available</span></label>
+                  <label class="label"><span class="tpl-emoji" aria-hidden="true">🔗</span><span id="tplPageUrlLabelText">Affected Page URL</span> <span class="tpl-cn-hint">问题页面链接</span><span id="tplPageUrlTag" class="tpl-tag tpl-tag--opt">If available</span></label>
                   <button type="button" id="fillCurrentUrlBtn" class="btn-link" data-i18n="useCurrentUrlBtn">Use Current URL</button>
                 </div>
                 <input
@@ -355,8 +407,39 @@
                 ></textarea>
               </div>
 
+              <div class="tpl-section-head tpl-section-head--spaced">
+                <span class="tpl-section-title">🔬 3. Diagnostics</span>
+              </div>
+
               <div class="form-field">
-                <label class="label"><span class="tpl-emoji" aria-hidden="true">📎</span>Evidence <span class="tpl-cn-hint">证据链接 / 说明</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">🔍</span>Trace ID <span class="tpl-cn-hint">链路追踪 ID</span><span class="tpl-tag tpl-tag--opt">If available</span></label>
+                <input
+                  id="tplTraceIdInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="tplTraceIdPlaceholder"
+                  placeholder="e.g. cdca392035241605"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">⚡</span>API cURL <span class="tpl-cn-hint">接口 cURL</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
+                <textarea
+                  id="tplApiCurlInput"
+                  class="textarea textarea-xs"
+                  rows="2"
+                  data-i18n-placeholder="tplApiCurlPlaceholder"
+                  placeholder="Paste reproducible API cURL (optional)..."
+                ></textarea>
+              </div>
+
+              <div class="tpl-section-head tpl-section-head--spaced">
+                <span class="tpl-section-title">📎 4. Evidence</span>
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">📎</span>Screenshot / Video / Log <span class="tpl-cn-hint">证据链接 / 说明</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
                 <textarea
                   id="tplEvidenceInput"
                   class="textarea textarea-xs"
@@ -779,11 +862,11 @@
                 </div>
               </div>
 
-              <!-- Group 2 (Row 2): Client Terminal + Env + Repro Rate (matches Bug Fields) -->
+              <!-- Group 2 (Row 2): Platform + Env + Repro Rate (matches Bug Fields) -->
               <div class="dyn-group-row dyn-group-row--3">
                 <div class="form-field dyn-field--compact">
                   <div class="label-row dyn-label-row">
-                    <label class="label" data-i18n="labelProjDefTerminal">Client Terminal</label>
+                    <label class="label" data-i18n="labelProjDefTerminal">Platform</label>
                   </div>
                   <select id="cfgProjDefTerminal" class="select">
                     <option value="" data-i18n="optAutoDetectUa">Auto Detect (UA)</option>
@@ -892,6 +975,28 @@
             <button type="button" id="savePrefsBtn" class="btn btn-primary" data-i18n="saveAndBackBtn">Save &amp; Back to Report Bug</button>
           </div>
         </div>
+
+        <!-- Version & GitHub Updates Card -->
+        <div id="settingsAboutCard" class="card">
+          <div class="card-header">
+            <span class="card-title" data-i18n="cardAboutUpdates">Version &amp; Updates</span>
+            <a id="aboutGithubLink" class="btn-link" href="https://github.com/Asiyaka/jira-bug-extension" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+          </div>
+          <div class="about-version-row">
+            <div class="about-version-info">
+              <div class="about-version-line">
+                <span data-i18n="aboutVersionLabel">Current Version</span>
+                <span id="aboutCurrentVersion" class="mini-badge">v1.0.0</span>
+                <span id="aboutUpdateDot" class="about-update-dot hidden" aria-hidden="true"></span>
+              </div>
+              <div id="aboutUpdateStatus" class="about-version-status" data-i18n="aboutStatusIdle">Checks GitHub automatically when opened</div>
+            </div>
+            <div class="about-version-actions">
+              <button type="button" id="aboutOpenUpdateBtn" class="btn btn-xs btn-primary hidden" data-i18n="updateNowBtn">Update</button>
+              <button type="button" id="checkUpdatesBtn" class="btn btn-xs btn-outline" data-i18n="checkUpdatesBtn">Check for Updates</button>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -978,6 +1083,51 @@
       <div class="modal-footer">
         <button type="button" id="cancelTransitionBtn" class="btn btn-sm btn-ghost" data-i18n="cancelBtn">Cancel</button>
         <button type="button" id="submitTransitionBtn" class="btn btn-sm btn-primary" data-i18n="confirmBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Extension Update Modal -->
+  <div id="updateModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+    <div id="updateModalBackdrop" class="modal-backdrop"></div>
+    <div class="modal-dialog update-modal-dialog">
+      <div class="modal-header">
+        <span id="updateModalTitle" class="modal-title" data-i18n="updateModalTitle">Update Available</span>
+        <button type="button" id="closeUpdateModalBtn" class="icon-btn" data-i18n-title="closeTitle" title="Close">✕</button>
+      </div>
+      <div class="modal-body update-modal-body">
+        <div class="update-version-compare">
+          <div class="update-ver-box">
+            <span class="update-ver-label" data-i18n="updateCurrentLabel">Current</span>
+            <span id="updateCurrentVerText" class="update-ver-num">v1.0.0</span>
+          </div>
+          <span class="update-ver-arrow" aria-hidden="true">→</span>
+          <div class="update-ver-box update-ver-box--new">
+            <span class="update-ver-label" data-i18n="updateLatestLabel">Latest</span>
+            <span id="updateLatestVerText" class="update-ver-num">v1.0.0</span>
+          </div>
+        </div>
+
+        <div class="update-section">
+          <div class="update-section-title" data-i18n="updateNotesTitle">What's New</div>
+          <div id="updateNotesBox" class="update-notes-box"></div>
+        </div>
+
+        <div class="update-action-grid">
+          <button type="button" id="updateDownloadZipBtn" class="btn btn-sm btn-primary" data-i18n="updateDownloadZipBtn">⬇ Download Latest ZIP</button>
+          <button type="button" id="updateCopyGitBtn" class="btn btn-sm btn-outline" data-i18n="updateCopyGitBtn">📋 Copy git pull</button>
+          <button type="button" id="updateViewGithubBtn" class="btn btn-sm btn-ghost" data-i18n="updateViewGithubBtn">View on GitHub</button>
+        </div>
+
+        <div class="update-steps-box">
+          <div class="update-section-title" data-i18n="updateStepsTitle">How to Update</div>
+          <p class="update-step-line" data-i18n-html="updateStepGitHtml"></p>
+          <p class="update-step-line" data-i18n-html="updateStepZipHtml"></p>
+        </div>
+      </div>
+      <div class="modal-footer update-modal-footer">
+        <button type="button" id="updateReloadBtn" class="btn btn-sm btn-outline" data-i18n="updateReloadBtn">↻ Reload Extension</button>
+        <button type="button" id="updateLaterBtn" class="btn btn-sm btn-ghost" data-i18n="updateLaterBtn">Later</button>
       </div>
     </div>
   </div>
