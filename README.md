@@ -22,7 +22,7 @@
 1. 打开 Chrome 访问 `chrome://extensions/`（或 Edge 访问 `edge://extensions/`）。
 2. 打开右上角的 **开发者模式（Developer mode）**。
 3. 点击 **加载已解压的扩展程序（Load unpacked）**。
-4. 选择目录：`C:\Users\30638\MyData\codeWorkspace\jira-bug-extension`。
+4. 选择目录：`<你的本地项目目录>\jira-bug-extension`。
 5. 建议点击地址栏右侧的“拼图”图标，将 **Jira Bug 快捷提单助手** 固定（Pin）到工具栏。
 
 ## 首次使用配置
