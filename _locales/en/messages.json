@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Jira Bug Helper"
+  },
+  "extDesc": {
+    "message": "Quickly report bugs to Jira from the browser side panel: auto-capture console logs, network requests, environment info, and screenshots, with linked requirement support."
+  },
+  "actionTitle": {
+    "message": "Open Jira Bug Helper Side Panel"
+  }
+}

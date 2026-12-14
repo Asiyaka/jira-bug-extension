@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Jira Bug 快捷提单助手"
+  },
+  "extDesc": {
+    "message": "侧边栏快捷提交 Bug 到 Jira：自动抓取控制台日志、接口数据、环境信息与页面截图，并关联对应需求 Jira。"
+  },
+  "actionTitle": {
+    "message": "打开 Jira Bug 提单侧边栏"
+  }
+}

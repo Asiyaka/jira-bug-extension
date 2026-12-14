@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jira Bug Helper</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-top">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">🐞</span>
+          <span class="brand-title" data-i18n="brandTitle">Jira Bug Helper</span>
+        </div>
+        <div class="header-right">
+          <button id="guideBtn" class="guide-help-btn" type="button" data-i18n-title="guideBtnTitle" title="Quick Start Guide" aria-label="Quick Start Guide">
+            ?
+          </button>
+          <button id="langToggleBtn" class="lang-toggle-btn" type="button" data-i18n-title="langSwitchTitle" title="Switch Language (中文 / English)">
+            中文
+          </button>
+          <button id="connBadge" class="conn-badge conn-badge--warn" data-i18n-title="connBadgeTitle" title="Open Jira Settings">
+            <span class="conn-dot"></span>
+            <span id="connBadgeText" data-i18n="connNotConfigured">Jira Not Configured</span>
+          </button>
+        </div>
+      </div>
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab is-active" data-tab="bug" role="tab" aria-selected="true" data-i18n="tabBug">Report Bug</button>
+        <button class="nav-tab" data-tab="history" role="tab" aria-selected="false">
+          <span data-i18n="tabHistory">History</span> <span id="historyCountBadge" class="tab-count hidden">0</span>
+        </button>
+        <button class="nav-tab" data-tab="settings" role="tab" aria-selected="false" data-i18n="tabSettings">Jira Settings</button>
+      </nav>
+    </header>
+
+    <!-- Pinned Active Page Context Bar (Bug Tab) -->
+    <div id="pinnedContextBar" class="pinned-context-bar">
+      <div class="context-head">
+        <div class="context-info">
+          <div id="activeTabTitle" class="context-title" data-i18n="readingActivePage">Reading active page...</div>
+          <div id="activeTabUrl" class="context-url">-</div>
+        </div>
+        <button id="refreshCaptureBtn" class="btn btn-xs btn-outline" data-i18n="refreshBtn" data-i18n-title="refreshBtnTitle" title="Refresh console logs, network requests, and page environment">
+          ↻ Refresh
+        </button>
+      </div>
+      <div class="context-stats">
+        <span id="statErrors" class="stat-pill stat-pill--neutral">Errors 0</span>
+        <span id="statWarns" class="stat-pill stat-pill--neutral">Warns 0</span>
+        <span id="statLogs" class="stat-pill stat-pill--neutral">Logs 0</span>
+        <span id="statNetwork" class="stat-pill stat-pill--neutral">Failed APIs 0</span>
+        <span id="statNetworkSuccess" class="stat-pill stat-pill--neutral">OK APIs 0</span>
+      </div>
+      <div id="captureHint" class="context-hint hidden"></div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Main Scroll Area -->
+    <main class="main">
+      <!-- ==================== TAB 1: BUG REPORT ==================== -->
+      <section id="tab-bug" class="tab-panel is-active">
+        <!-- Unconfigured / Unauthenticated Notice -->
+        <div id="unconfiguredBanner" class="alert alert--warn hidden">
+          <div class="alert-body">
+            <strong id="unconfiguredBannerTitle" data-i18n="authNotDetectedTitle">Jira Login Session Not Detected</strong>
+            <p id="unconfiguredBannerDesc" data-i18n="authNotDetectedDesc">Please sign in to Jira in your browser first, then click Recheck, or configure manually.</p>
+          </div>
+          <div class="alert-actions">
+            <button type="button" id="openJiraLoginBtn" class="btn btn-xs btn-primary hidden" data-i18n="openJiraLoginBtn">Sign In</button>
+            <button type="button" id="recheckAuthBtn" class="btn btn-xs btn-outline" data-i18n="recheckAuthBtn">Recheck</button>
+            <button type="button" id="goSettingsBtn" class="btn btn-xs btn-outline" data-i18n="manualSettingsBtn">Settings</button>
+          </div>
+        </div>
+
+        <!-- Submission Error Card -->
+        <div id="submitErrorCard" class="error-card hidden">
+          <div class="result-header">
+            <span class="error-title" data-i18n="submitErrorTitle">❌ Failed to Create Bug</span>
+            <button id="closeErrorBtn" class="icon-btn" data-i18n-title="closeTitle" title="Close">✕</button>
+          </div>
+          <div id="submitErrorMsg" class="error-msg"></div>
+          <div class="error-actions">
+            <button type="button" id="copyDebugPayloadBtn" class="btn btn-xs btn-outline hidden" data-i18n="copyPayloadBtn">Copy Payload JSON</button>
+          </div>
+        </div>
+
+        <!-- Submission Result Banner -->
+        <div id="submitResultCard" class="result-card hidden">
+          <div class="result-header">
+            <span class="result-title" data-i18n="submitResultTitle">✅ Bug Created</span>
+            <button id="closeResultBtn" class="icon-btn" data-i18n-title="closeTitle" title="Close">✕</button>
+          </div>
+          <div class="result-link-row">
+            <a id="resultIssueLink" class="result-key" href="#" target="_blank" rel="noopener noreferrer"></a>
+            <button id="copyResultKeyBtn" class="btn btn-xs btn-ghost" data-i18n="copyKeyBtn">Copy Key</button>
+            <button id="copyResultUrlBtn" class="btn btn-xs btn-ghost" data-i18n="copyUrlBtn">Copy URL</button>
+            <button id="cloneResultBugBtn" class="btn btn-xs btn-outline" data-i18n="cloneBugBtn" data-i18n-title="cloneBugTitle" title="Copy Basic Info, Bug Fields & Description into the form">📋 Clone Bug</button>
+          </div>
+          <div id="resultSummaryMeta" class="result-meta"></div>
+          <div id="resultWarnings" class="result-warnings hidden"></div>
+        </div>
+
+        <!-- Bug Form -->
+        <form id="bugForm" class="bug-form" novalidate>
+          <!-- Basic Info Card -->
+          <div id="basicInfoCard" class="card">
+            <div class="card-header">
+              <span class="card-title" data-i18n="cardBasicInfo">Bug Basic Info</span>
+              <button type="button" id="reloadMetaBtn" class="btn-link" data-i18n="syncFieldsBtn" data-i18n-title="syncFieldsTitle" title="Reload Jira projects and fields">Sync Fields</button>
+            </div>
+
+            <div class="form-row">
+              <div class="form-field">
+                <label class="label"><span data-i18n="labelJiraProject">Jira Project</span> <span class="req">*</span></label>
+                <select id="projectSelect" class="select">
+                  <option value="" data-i18n="selectConfigureFirst">Configure Jira first...</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="label"><span data-i18n="labelIssueType">Issue Type</span> <span class="req">*</span></label>
+                <select id="issueTypeSelect" class="select">
+                  <option value="Bug">Bug</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label class="label" data-i18n="labelPriority">Priority</label>
+                <select id="prioritySelect" class="select">
+                  <option value="" data-i18n="defaultPriorityOpt">Default Priority</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <div class="label-row">
+                <label class="label"><span data-i18n="labelSummary">Summary</span> <span class="req">*</span></label>
+                <button type="button" id="fillTitleFromErrorBtn" class="btn-link hidden" data-i18n="fillFromErrorBtn">Fill from 1st Error</button>
+              </div>
+              <input
+                id="summaryInput"
+                type="text"
+                class="input"
+                data-i18n-placeholder="summaryPlaceholder"
+                placeholder="Briefly describe the bug, e.g. Checkout returns 500 on submit"
+                autocomplete="off"
+              />
+            </div>
+
+            <!-- Link Issues (Requirement / Related Jira) -->
+            <div class="form-field">
+              <div class="label-row">
+                <label class="label" data-i18n="labelLinkIssues">Link Issues</label>
+                <div class="inline-select-wrap">
+                  <span class="inline-label" data-i18n="labelLinkTypeInline">Type:</span>
+                  <select id="linkTypeSelect" class="select select-xs">
+                    <option value="Relates">Relates</option>
+                  </select>
+                </div>
+              </div>
+              <div class="search-box">
+                <input
+                  id="reqSearchInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="reqSearchPlaceholder"
+                  placeholder="Enter issue key (e.g. CS-1024) or search by keyword..."
+                  autocomplete="off"
+                />
+                <button type="button" id="addReqManualBtn" class="btn btn-xs btn-outline" data-i18n="addBtn" data-i18n-title="addReqTitle" title="Link this Jira issue key">
+                  + Add
+                </button>
+                <div id="reqDropdown" class="dropdown hidden"></div>
+              </div>
+              <div id="selectedReqs" class="chip-list"></div>
+              <div id="recentReqsWrap" class="recent-reqs hidden">
+                <span class="recent-label" data-i18n="recentLabel">Recent:</span>
+                <div id="recentReqsList" class="recent-chips"></div>
+              </div>
+            </div>
+
+            <!-- Assignee & Labels -->
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="label" data-i18n="labelAssignee">Assignee (Optional)</label>
+                <div class="search-box search-box--compact">
+                  <input
+                    id="assigneeInput"
+                    type="text"
+                    class="input"
+                    data-i18n-placeholder="assigneePlaceholder"
+                    placeholder="Search name / username..."
+                    autocomplete="off"
+                  />
+                  <button type="button" id="clearAssigneeBtn" class="input-clear hidden" data-i18n-title="clearAssigneeTitle" title="Clear Assignee">✕</button>
+                  <div id="assigneeDropdown" class="dropdown hidden"></div>
+                </div>
+              </div>
+              <div class="form-field">
+                <label class="label" data-i18n="labelLabels">Labels (comma-separated)</label>
+                <input
+                  id="labelsInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="labelsPlaceholder"
+                  placeholder="e.g. frontend, regression"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+            <div id="reqDevSuggestions" class="dev-suggestions hidden"></div>
+          </div>
+
+          <!-- Dynamic Project Fields Card -->
+          <div id="requiredFieldsCard" class="card hidden">
+            <div class="card-header">
+              <span class="card-title">
+                <span data-i18n="cardBugFields">Bug Fields</span> <span id="requiredFieldsCount" class="mini-badge">0</span>
+              </span>
+              <div class="card-actions">
+                <button type="button" id="saveProjectDefaultBtn" class="btn-link" data-i18n-title="saveAsDefaultTitle" title="Save current Assignee, Affects Version/s, Applicable Countries, Client Terminal, Env, and Repro Rate as defaults for this project">
+                  📌 Save as Default
+                </button>
+                <button type="button" id="toggleOptionalFieldsBtn" class="btn-link hidden" data-i18n="moreFieldsBtn">More Fields</button>
+              </div>
+            </div>
+            <div id="requiredFieldsLoading" class="empty-hint hidden" data-i18n="loadingFields">Loading project fields...</div>
+            <div id="requiredFieldsContainer"></div>
+          </div>
+
+          <!-- Structured Bug Description Template Card -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title" data-i18n="cardBugDesc">Bug Description</span>
+              <div class="mode-switch" role="group" aria-label="Description Mode">
+                <button type="button" class="mode-pill is-active" data-desc-mode="template" data-i18n="modeTemplate">Template</button>
+                <button type="button" class="mode-pill" data-desc-mode="raw" data-i18n="modeFreeform">Freeform</button>
+              </div>
+            </div>
+
+            <!-- Template Mode (matches Jira Bug creation template, e.g. CS-29858) -->
+            <div id="templateDescWrap">
+              <div class="tpl-section-head">
+                <span class="tpl-section-title">🌍 1. Environment</span>
+                <button type="button" id="syncTemplateEnvBtn" class="btn-link" data-i18n="syncPageBtn" data-i18n-title="syncPageTitle" title="Sync OS/Browser UA, Page URL, Client Terminal, and Occurred At from active tab">
+                  ↻ Sync Page
+                </button>
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">💻</span>OS &amp; Browser Version <span class="tpl-cn-hint">系统与浏览器</span><span class="tpl-tag">Required</span></label>
+                <input
+                  id="tplOsBrowserInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="tplOsPlaceholder"
+                  placeholder="Auto-filled from active browser UA (editable)"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-field">
+                  <label class="label"><span class="tpl-emoji" aria-hidden="true">👤</span>Account Information <span class="tpl-cn-hint">账号</span><span class="tpl-tag">Required</span></label>
+                  <input
+                    id="tplAccountInput"
+                    type="text"
+                    class="input"
+                    data-i18n-placeholder="tplAccountPlaceholder"
+                    placeholder="e.g. User ID / Email / Phone"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="form-field">
+                  <label class="label"><span class="tpl-emoji" aria-hidden="true">🏢</span>Tenant Information <span class="tpl-cn-hint">租户</span><span class="tpl-tag tpl-tag--opt">Optional</span></label>
+                  <input
+                    id="tplTenantInput"
+                    type="text"
+                    class="input"
+                    data-i18n-placeholder="tplTenantPlaceholder"
+                    placeholder="e.g. 1000662"
+                    autocomplete="off"
+                  />
+                </div>
+              </div>
+
+              <div class="tpl-section-head tpl-section-head--spaced">
+                <span class="tpl-section-title">🐛 2. Problem Description</span>
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">📦</span>Module or Business Scenario <span class="tpl-cn-hint">模块 / 业务场景</span><span class="tpl-tag">Required</span></label>
+                <input
+                  id="tplModuleInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="tplModulePlaceholder"
+                  placeholder="e.g. Setup Password / Order flow / Checkout"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field">
+                <div class="label-row">
+                  <label class="label"><span class="tpl-emoji" aria-hidden="true">🔗</span>Affected Page URL <span class="tpl-cn-hint">问题页面链接</span><span class="tpl-tag tpl-tag--opt">If available</span></label>
+                  <button type="button" id="fillCurrentUrlBtn" class="btn-link" data-i18n="useCurrentUrlBtn">Use Current URL</button>
+                </div>
+                <input
+                  id="tplPageUrlInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="tplPageUrlPlaceholder"
+                  placeholder="Auto-filled from non-Jira active tab (or paste target URL)"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">📝</span>Steps to Reproduce <span class="tpl-cn-hint">复现步骤</span><span class="tpl-tag">Required</span></label>
+                <textarea
+                  id="tplStepsInput"
+                  class="textarea textarea-sm"
+                  rows="3"
+                  data-i18n-placeholder="tplStepsPlaceholder"
+                  placeholder="One step per line (auto-numbered on submit), e.g.:&#10;Open the link&#10;Observe page transition"
+                ></textarea>
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">❌</span>Actual Result <span class="tpl-cn-hint">实际结果</span><span class="tpl-tag">Required</span></label>
+                <textarea
+                  id="tplActualInput"
+                  class="textarea textarea-xs"
+                  rows="2"
+                  data-i18n-placeholder="tplActualPlaceholder"
+                  placeholder="Describe what actually happened..."
+                ></textarea>
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">✅</span>Expected Result <span class="tpl-cn-hint">预期结果</span><span class="tpl-tag">Required</span></label>
+                <textarea
+                  id="tplExpectedInput"
+                  class="textarea textarea-xs"
+                  rows="2"
+                  data-i18n-placeholder="tplExpectedPlaceholder"
+                  placeholder="Describe the expected behavior..."
+                ></textarea>
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">📎</span>Evidence <span class="tpl-cn-hint">证据链接 / 说明</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
+                <textarea
+                  id="tplEvidenceInput"
+                  class="textarea textarea-xs"
+                  rows="2"
+                  data-i18n-placeholder="tplEvidencePlaceholder"
+                  placeholder="Screenshot / video / Lark link notes (uploaded attachments below are also linked)"
+                ></textarea>
+              </div>
+            </div>
+
+            <!-- Raw / Freeform Mode -->
+            <div id="rawDescWrap" class="hidden">
+              <div class="form-field">
+                <div class="label-row">
+                  <label class="label" data-i18n="labelRawDesc">Description / Steps</label>
+                  <button type="button" id="insertTemplateBtn" class="btn-link" data-i18n="insertTemplateBtn">Insert Template</button>
+                </div>
+                <textarea
+                  id="descriptionInput"
+                  class="textarea"
+                  rows="5"
+                  data-i18n-placeholder="rawDescPlaceholder"
+                  placeholder="Enter steps to reproduce, actual result, and expected result (Ctrl+V to paste screenshots)..."
+                ></textarea>
+              </div>
+              <label class="sub-check">
+                <input id="includeEnvCheck" type="checkbox" checked />
+                <span data-i18n="appendEnvTableCheck">Append Environment Info table at the end</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Screenshots & Attachments Card -->
+          <div id="attachmentCard" class="card drop-zone">
+            <div class="card-header">
+              <span class="card-title"><span data-i18n="cardAttachments">Screenshots &amp; Attachments</span> <span id="attachmentCountBadge" class="mini-badge">0</span></span>
+              <span class="hint-inline" data-i18n="attachmentsHint">Ctrl+V paste or drag &amp; drop files</span>
+            </div>
+            <div class="attachment-actions">
+              <button type="button" id="captureScreenshotBtn" class="btn btn-sm btn-outline" data-i18n="captureScreenshotBtn">
+                📸 Capture Screenshot
+              </button>
+              <button type="button" id="uploadFileBtn" class="btn btn-sm btn-ghost" data-i18n="uploadFilesBtn">
+                📎 Upload Files
+              </button>
+              <input id="fileInput" type="file" multiple class="hidden" />
+            </div>
+            <div id="attachmentGrid" class="attachment-grid"></div>
+          </div>
+
+          <!-- Diagnostics Card: Network Data (Failed & Success) -->
+          <div class="card">
+            <div class="card-header">
+              <label class="check-label">
+                <input id="includeNetworkCheck" type="checkbox" />
+                <span class="card-title" data-i18n="cardNetwork">Network Data</span>
+                <span id="networkSelectedBadge" class="mini-badge">0</span>
+              </label>
+              <div class="card-actions">
+                <button type="button" id="clearNetworkBtn" class="btn-link btn-link--muted" data-i18n="clearBtn">Clear</button>
+                <button type="button" class="collapse-toggle" data-target="networkBody" data-i18n="expandBtn">Expand</button>
+              </div>
+            </div>
+
+            <div class="filter-bar net-type-bar">
+              <label class="type-check-pill type-check-pill--failed is-checked" data-net-type-pill="failed">
+                <input id="netTypeFailedCheck" type="checkbox" checked />
+                <span data-i18n="netFailedPill">Failed</span>
+                <span id="netFailedCount" class="pill-count">0</span>
+              </label>
+              <label class="type-check-pill type-check-pill--success is-checked" data-net-type-pill="success">
+                <input id="netTypeSuccessCheck" type="checkbox" checked />
+                <span data-i18n="netSuccessPill">Success (Unchecked by default)</span>
+                <span id="netSuccessCount" class="pill-count">0</span>
+              </label>
+            </div>
+
+            <div id="selectedNetworkChips" class="chip-list net-selected-chips"></div>
+
+            <div id="networkBody" class="collapsible-body">
+              <div class="net-toolbar">
+                <input
+                  id="networkSearchInput"
+                  type="text"
+                  class="input input-sm"
+                  data-i18n-placeholder="netSearchPlaceholder"
+                  placeholder="Filter URL / Trace ID, or paste Trace / response headers / response / cURL..."
+                  autocomplete="off"
+                />
+                <button
+                  type="button"
+                  id="syncNetworkClipboardBtn"
+                  class="btn btn-xs btn-outline"
+                  data-i18n="syncClipboardBtn"
+                  data-i18n-title="syncClipboardTitle"
+                  title="Read Trace ID, Copy response headers, Copy response, Copy as cURL, or URL from clipboard to select the exact request"
+                >
+                  📋 Sync Clipboard
+                </button>
+              </div>
+              <div class="net-sync-tip" data-i18n-html="netSyncTipHtml">
+                💡 For repeated calls to the same endpoint, right-click in DevTools Network → <strong>Copy response headers</strong> (unique Trace ID), <strong>Copy response</strong>, or <strong>Copy as cURL (bash)</strong>, then paste or click Sync Clipboard.
+              </div>
+              <div id="networkList" class="capture-list">
+                <div class="empty-hint" data-i18n="netEmptyInitial">No requests captured yet (click any row to select and sync)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Diagnostics Card: Console Logs -->
+          <div class="card">
+            <div class="card-header">
+              <label class="check-label">
+                <input id="includeLogsCheck" type="checkbox" />
+                <span class="card-title" data-i18n="cardConsole">Console Logs</span>
+                <span id="logsSelectedBadge" class="mini-badge">0</span>
+              </label>
+              <div class="card-actions">
+                <button type="button" id="clearLogsBtn" class="btn-link btn-link--muted" data-i18n="clearBtn">Clear</button>
+                <button type="button" class="collapse-toggle" data-target="consoleBody" data-i18n="expandBtn">Expand</button>
+              </div>
+            </div>
+
+            <div class="filter-bar">
+              <button type="button" class="filter-pill is-active" data-log-filter="errwarn" data-i18n="filterErrWarn">Errors + Warns</button>
+              <button type="button" class="filter-pill" data-log-filter="error" data-i18n="filterErrOnly">Errors Only</button>
+              <button type="button" class="filter-pill" data-log-filter="warn" data-i18n="filterWarnOnly">Warns Only</button>
+              <button type="button" class="filter-pill" data-log-filter="all" data-i18n="filterAllLogs">All Logs</button>
+            </div>
+
+            <div id="consoleBody" class="collapsible-body">
+              <div id="consoleList" class="capture-list">
+                <div class="empty-hint" data-i18n="consoleEmptyInitial">No console logs captured</div>
+              </div>
+              <label class="sub-check">
+                <input id="attachFullLogCheck" type="checkbox" />
+                <span data-i18n="attachFullLogCheck">Also upload full console &amp; network logs as .txt attachment</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Environment Info Card (Preview only; mapped to template & Jira fields) -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title" data-i18n="cardPageEnv">Captured Page Environment</span>
+              <button type="button" class="collapse-toggle" data-target="envBody" data-i18n="expandBtn">Expand</button>
+            </div>
+            <div id="envBody" class="collapsible-body">
+              <dl id="envPreview" class="env-list">
+                <dt data-i18n="envDtUrl">URL</dt><dd id="envUrl">-</dd>
+                <dt data-i18n="envDtBrowser">Browser</dt><dd id="envUa">-</dd>
+                <dt data-i18n="envDtViewport">Viewport</dt><dd id="envViewport">-</dd>
+                <dt data-i18n="envDtTime">Time</dt><dd id="envTime">-</dd>
+              </dl>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- ==================== TAB 2: HISTORY / TICKET BUGS ==================== -->
+      <section id="tab-history" class="tab-panel">
+        <div class="section-head">
+          <div class="section-title-group">
+            <span class="section-title" data-i18n="recentBugReports">Bug List &amp; History</span>
+            <span id="historyVisibleCount" class="mini-badge">0</span>
+          </div>
+          <div class="card-actions">
+            <button type="button" id="refreshHistoryBtn" class="btn btn-xs btn-outline history-refresh-btn" data-i18n-title="refreshBugsBtnTitle" title="Re-fetch latest bug status, assignee, and priority from Jira">
+              <span class="refresh-icon" aria-hidden="true">↻</span>
+              <span id="refreshHistoryBtnLabel" data-i18n="refreshBugsBtn">Refresh Status</span>
+            </button>
+            <button type="button" id="clearHistoryBtn" class="btn-link btn-link--muted" data-i18n="clearHistoryBtn">Clear Local</button>
+          </div>
+        </div>
+
+        <!-- Specific Ticket Search + Related Ticket + Reporter / Assignee / Status Filter Card -->
+        <div id="historyFilterCard" class="card history-filter-card">
+          <!-- Top Search Box: search a specific Bug/Ticket by key or keyword -->
+          <div class="form-field">
+            <div class="label-row">
+              <label class="label" data-i18n="histSearchBugLabel">Search Ticket</label>
+              <button type="button" id="histResetFiltersBtn" class="btn-link hidden" data-i18n="histResetFiltersBtn">Reset Filters</button>
+            </div>
+            <div class="search-box">
+              <input
+                id="histBugSearchInput"
+                type="text"
+                class="input input-sm"
+                data-i18n-placeholder="histSearchBugPlaceholder"
+                placeholder="Search specific Ticket key (e.g. CS-29872) or summary..."
+                autocomplete="off"
+              />
+              <button type="button" id="histBugSearchBtn" class="btn btn-xs btn-outline" data-i18n="histSearchBtn">Search</button>
+            </div>
+          </div>
+
+          <!-- Related Ticket Filter: dropdown defaults to recent working requirements, searchable -->
+          <div class="form-field">
+            <label class="label" data-i18n="histRelatedTicketLabel">Related Ticket</label>
+            <div class="search-box search-box--compact">
+              <input
+                id="histRelatedTicketInput"
+                type="text"
+                class="input input-sm"
+                data-i18n-placeholder="histRelatedTicketPlaceholder"
+                placeholder="Pick recent requirement or search Ticket..."
+                autocomplete="off"
+              />
+              <button type="button" id="clearHistRelatedTicketBtn" class="input-clear hidden" data-i18n-title="clearBtn" title="Clear">✕</button>
+              <div id="histRelatedTicketDropdown" class="dropdown hidden"></div>
+            </div>
+            <div id="histTicketQuickChips" class="recent-chips candidate-row"></div>
+          </div>
+
+          <!-- Reporter (default self) / Assignee / Status / Priority (multi-select) -->
+          <div class="dyn-group-row dyn-group-row--4">
+            <div class="form-field">
+              <label class="label" data-i18n="histFilterReporterLabel">Reporter</label>
+              <div id="histReporterFilter" class="hist-multi-select" data-hist-multi="reporter">
+                <button type="button" class="hist-multi-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="hist-multi-trigger-text" data-i18n="histAllReporters">All Reporters</span>
+                  <span class="hist-multi-count hidden"></span>
+                  <span class="hist-multi-caret" aria-hidden="true">▾</span>
+                </button>
+                <div class="hist-multi-menu hidden" role="listbox" aria-multiselectable="true"></div>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="label" data-i18n="histFilterAssigneeLabel">Assignee</label>
+              <div id="histAssigneeFilter" class="hist-multi-select" data-hist-multi="assignee">
+                <button type="button" class="hist-multi-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="hist-multi-trigger-text" data-i18n="histAllAssignees">All Assignees</span>
+                  <span class="hist-multi-count hidden"></span>
+                  <span class="hist-multi-caret" aria-hidden="true">▾</span>
+                </button>
+                <div class="hist-multi-menu hidden" role="listbox" aria-multiselectable="true"></div>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="label" data-i18n="histFilterStatusLabel">Status</label>
+              <div id="histStatusFilter" class="hist-multi-select" data-hist-multi="status">
+                <button type="button" class="hist-multi-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="hist-multi-trigger-text" data-i18n="histAllStatuses">All Statuses</span>
+                  <span class="hist-multi-count hidden"></span>
+                  <span class="hist-multi-caret" aria-hidden="true">▾</span>
+                </button>
+                <div class="hist-multi-menu hidden" role="listbox" aria-multiselectable="true"></div>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="label" data-i18n="histFilterPriorityLabel">Priority</label>
+              <div id="histPriorityFilter" class="hist-multi-select hist-multi-select--right" data-hist-multi="priority">
+                <button type="button" class="hist-multi-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="hist-multi-trigger-text" data-i18n="histAllPriorities">All Priorities</span>
+                  <span class="hist-multi-count hidden"></span>
+                  <span class="hist-multi-caret" aria-hidden="true">▾</span>
+                </button>
+                <div class="hist-multi-menu hidden" role="listbox" aria-multiselectable="true"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="historyLoadingHint" class="empty-hint hidden" data-i18n="histLoadingBugs">Loading ticket bugs from Jira...</div>
+        <div id="historyList" class="history-list">
+          <div class="empty-state" data-i18n="noHistoryEmpty">No bug reports submitted yet</div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: SETTINGS ==================== -->
+      <section id="tab-settings" class="tab-panel">
+        <div id="settingsConnCard" class="card">
+          <div class="card-header">
+            <span class="card-title" data-i18n="cardJiraConn">Jira Connection</span>
+          </div>
+
+          <div class="form-field">
+            <div class="label-row">
+              <label class="label"><span data-i18n="labelJiraBaseUrl">Jira Base URL</span> <span class="req">*</span></label>
+              <button type="button" id="detectJiraUrlBtn" class="btn-link" data-i18n="detectOpenTabsBtn">Detect from Open Tabs</button>
+            </div>
+            <input
+              id="cfgBaseUrl"
+              type="url"
+              class="input"
+              data-i18n-placeholder="baseUrlPlaceholder"
+              placeholder="e.g. https://jira.company.com or https://team.atlassian.net"
+            />
+            <div id="detectedUrlCandidates" class="recent-chips candidate-row hidden"></div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="label" data-i18n="labelDeployType">Deployment Type</label>
+              <select id="cfgDeploymentMode" class="select">
+                <option value="auto" data-i18n="deployAuto">Auto Detect</option>
+                <option value="server" data-i18n="deployServer">Server / Data Center (v2)</option>
+                <option value="cloud" data-i18n="deployCloud">Jira Cloud (v3)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="label" data-i18n="labelAuthMethod">Auth Method</label>
+              <select id="cfgAuthMode" class="select">
+                <option value="cookie" data-i18n="authCookie">Browser Session (Cookie)</option>
+                <option value="pat" data-i18n="authPat">Personal Access Token (PAT)</option>
+                <option value="basic" data-i18n="authBasic">Email+API Token / Basic Auth</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="authHintBox" class="auth-hint"></div>
+
+          <div id="cfgUsernameWrap" class="form-field hidden">
+            <label class="label" data-i18n="labelUsername">Email / Username</label>
+            <input id="cfgUsername" type="text" class="input" data-i18n-placeholder="usernamePlaceholder" placeholder="Email for Cloud, username for Server" />
+          </div>
+
+          <div id="cfgTokenWrap" class="form-field hidden">
+            <label class="label" data-i18n="labelToken">API Token / PAT / Password</label>
+            <input id="cfgToken" type="password" class="input" data-i18n-placeholder="tokenPlaceholder" placeholder="Paste your token or password" />
+          </div>
+
+          <div class="btn-row">
+            <button type="button" id="testConnBtn" class="btn btn-outline" data-i18n="testConnBtn">Test Connection &amp; Load</button>
+            <button type="button" id="saveSettingsBtn" class="btn btn-primary" data-i18n="saveSettingsBtn">Save Settings</button>
+          </div>
+
+          <div id="testConnResult" class="conn-test-result hidden"></div>
+        </div>
+
+        <!-- Dedicated Card: Pinned Tickets & Default Bug Options -->
+        <div id="settingsPinnedWorkCard" class="card">
+          <div class="card-header">
+            <span class="card-title" data-i18n="cardPinnedWork">Tickets &amp; Default Settings</span>
+            <button type="button" id="detectOpenIssueBtn" class="btn-link" data-i18n="detectOpenIssueBtn">Detect Open Issue</button>
+          </div>
+
+          <div class="form-field" style="margin-bottom: 0;">
+            <div class="search-box">
+              <input
+                id="cfgRecentWorkInput"
+                type="text"
+                class="input"
+                data-i18n-placeholder="pinnedWorkPlaceholder"
+                placeholder="Search issue or enter key (e.g. CS-1024) / project key..."
+                autocomplete="off"
+              />
+              <button type="button" id="addRecentWorkBtn" class="btn btn-xs btn-outline" data-i18n="addBtn">+ Add</button>
+              <div id="cfgRecentWorkDropdown" class="dropdown hidden"></div>
+            </div>
+            <div id="cfgRecentWorkChips" class="recent-work-list"></div>
+
+            <!-- Inline Per-Ticket Bug Defaults Drawer (expands when clicking ⚙ Defaults on a Ticket) -->
+            <div id="projDefCard" class="ticket-def-drawer hidden">
+              <div class="ticket-def-drawer-head">
+                <div id="cfgProjDefActiveTitle" class="ticket-def-drawer-title"></div>
+                <button type="button" id="closeProjDefBtn" class="icon-btn" data-i18n-title="closeTitle" title="Close">✕</button>
+              </div>
+
+              <!-- Assignee (matches Bug Basic Info) -->
+              <div class="form-field">
+                <label class="label" data-i18n="labelProjDefAssignee">Default Assignee</label>
+                <div class="search-box search-box--compact">
+                  <input
+                    id="cfgProjDefAssigneeInput"
+                    type="text"
+                    class="input"
+                    data-i18n-placeholder="assigneePlaceholder"
+                    placeholder="Search name / username..."
+                    autocomplete="off"
+                  />
+                  <button type="button" id="clearCfgProjDefAssigneeBtn" class="input-clear hidden" data-i18n-title="clearAssigneeTitle" title="Clear Assignee">✕</button>
+                  <div id="cfgProjDefAssigneeDropdown" class="dropdown hidden"></div>
+                </div>
+                <div id="cfgProjDefDevSuggestions" class="dev-suggestions hidden"></div>
+              </div>
+
+              <!-- Group 1 (Row 1): Affects Version/s + Applicable Countries (matches Bug Fields) -->
+              <div class="dyn-group-row dyn-group-row--2">
+                <div class="form-field">
+                  <div class="label-row dyn-label-row">
+                    <label class="label" data-i18n="labelProjDefVersions">Affects Version/s</label>
+                  </div>
+                  <div id="cfgProjDefVersionChips" class="chip-list"></div>
+                  <div id="cfgProjDefVersionPicker" class="multi-picker is-collapsible">
+                    <div class="multi-picker-input-wrap">
+                      <input
+                        id="cfgProjDefVersionSearch"
+                        type="text"
+                        class="multi-picker-search"
+                        data-projdef-search="versions"
+                        placeholder="Click to select or search versions..."
+                        autocomplete="off"
+                      />
+                      <span class="multi-picker-caret" aria-hidden="true">▾</span>
+                    </div>
+                    <div id="cfgProjDefVersionList" class="multi-picker-list"></div>
+                  </div>
+                </div>
+
+                <div class="form-field">
+                  <div class="label-row dyn-label-row">
+                    <label class="label" data-i18n="labelProjDefCountries">Applicable Countries</label>
+                  </div>
+                  <div id="cfgProjDefCountryChips" class="chip-list"></div>
+                  <div id="cfgProjDefCountryPicker" class="multi-picker is-collapsible">
+                    <div class="multi-picker-input-wrap">
+                      <input
+                        id="cfgProjDefCountrySearch"
+                        type="text"
+                        class="multi-picker-search"
+                        data-projdef-search="countries"
+                        placeholder="Click to edit or filter Applicable Countries..."
+                        autocomplete="off"
+                      />
+                      <span class="multi-picker-caret" aria-hidden="true">▾</span>
+                    </div>
+                    <div id="cfgProjDefCountryList" class="multi-picker-list"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Group 2 (Row 2): Client Terminal + Env + Repro Rate (matches Bug Fields) -->
+              <div class="dyn-group-row dyn-group-row--3">
+                <div class="form-field dyn-field--compact">
+                  <div class="label-row dyn-label-row">
+                    <label class="label" data-i18n="labelProjDefTerminal">Client Terminal</label>
+                  </div>
+                  <select id="cfgProjDefTerminal" class="select">
+                    <option value="" data-i18n="optAutoDetectUa">Auto Detect (UA)</option>
+                    <option value="PC-web">PC-web</option>
+                    <option value="mobile-web">mobile-web</option>
+                    <option value="app">app</option>
+                  </select>
+                </div>
+                <div class="form-field dyn-field--compact">
+                  <div class="label-row dyn-label-row">
+                    <label class="label" data-i18n="labelProjDefEnv">Env</label>
+                  </div>
+                  <select id="cfgProjDefEnv" class="select">
+                    <option value="" data-i18n="optNotSet">Not Set</option>
+                    <option value="Dev">Dev</option>
+                    <option value="SIT">SIT</option>
+                    <option value="UAT">UAT</option>
+                    <option value="Beta">Beta</option>
+                    <option value="Prod">Prod</option>
+                  </select>
+                </div>
+                <div class="form-field dyn-field--compact">
+                  <div class="label-row dyn-label-row">
+                    <label class="label" data-i18n="labelProjDefReproRate">Repro Rate</label>
+                  </div>
+                  <select id="cfgProjDefReproRate" class="select">
+                    <option value="" data-i18n="optDefaultAlways">Default (Always)</option>
+                    <option value="Always">Always</option>
+                    <option value="Intermittent">Intermittent</option>
+                    <option value="Not Reproduced">Not Reproduced</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="btn-row">
+                <button type="button" id="clearProjDefBtn" class="btn btn-ghost" data-i18n="clearScopeDefaultsBtn">Clear Ticket Defaults</button>
+                <button type="button" id="saveProjDefBtn" class="btn btn-primary" data-i18n="saveProjDefaultsBtn">Save Ticket Defaults</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title" data-i18n="cardGeneralPrefs">General Preferences</span>
+          </div>
+
+          <div class="form-field">
+            <label class="label" data-i18n="labelLanguage">Interface Language</label>
+            <select id="cfgLanguage" class="select">
+              <option value="auto" id="cfgLangAutoOpt">Auto (System)</option>
+              <option value="zh" data-i18n="langOptZh">简体中文</option>
+              <option value="en" data-i18n="langOptEn">English</option>
+            </select>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="label" data-i18n="labelDefaultProject">Default Jira Project</label>
+              <select id="cfgDefaultProject" class="select">
+                <option value="CS">CS (Default)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="label" data-i18n="labelDefaultPriority">Default Priority</label>
+              <input id="cfgDefaultPriority" type="text" class="input" data-i18n-placeholder="defaultPriorityPlaceholder" placeholder="e.g. P2" value="P2" />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <div class="label-row">
+              <label class="label" data-i18n="labelGlobalCountries">Global Default Countries (Applicable Countries)</label>
+              <span class="hint-inline" data-i18n="hintLeaveBlankInherit">Leave blank to inherit</span>
+            </div>
+            <input
+              id="cfgDefaultCountries"
+              type="text"
+              class="input"
+              data-i18n-placeholder="globalCountriesPlaceholder"
+              placeholder="Optional, comma-separated, e.g. SG, MY"
+              autocomplete="off"
+            />
+            <div id="cfgCountryQuickChips" class="recent-chips candidate-row hidden"></div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="label" data-i18n="labelDefaultIssueType">Default Issue Type</label>
+              <input id="cfgDefaultIssueType" type="text" class="input" data-i18n-placeholder="defaultIssueTypePlaceholder" placeholder="Auto-detect Bug" />
+            </div>
+            <div class="form-field">
+              <label class="label" data-i18n="labelDefaultLinkType">Default Link Type</label>
+              <input id="cfgDefaultLinkType" type="text" class="input" data-i18n-placeholder="defaultLinkTypePlaceholder" placeholder="e.g. Relates" />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label class="label" data-i18n="labelLinkDirection">Link Direction</label>
+            <select id="cfgLinkDirection" class="select">
+              <option value="inward" data-i18n="linkDirInward">Standard (Bug → Requirement, Recommended)</option>
+              <option value="outward" data-i18n="linkDirOutward">Reverse (Requirement → Bug)</option>
+            </select>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" id="savePrefsBtn" class="btn btn-primary" data-i18n="saveAndBackBtn">Save &amp; Back to Report Bug</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Footer for Bug Tab -->
+    <footer id="bugFooter" class="footer">
+      <button type="button" id="resetFormBtn" class="btn btn-ghost" data-i18n="resetBtn">Reset</button>
+      <button type="button" id="submitBugBtn" class="btn btn-primary btn-submit" data-i18n="createBugBtn">
+        Create Bug
+      </button>
+    </footer>
+  </div>
+
+  <!-- Screenshot Annotator Modal -->
+  <div id="annotatorModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Annotate Screenshot">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <span class="modal-title" data-i18n="modalAnnotateTitle">Annotate Screenshot</span>
+        <div class="annotator-tools">
+          <button type="button" id="toolRectBtn" class="btn btn-xs btn-primary" data-i18n="toolRectBtn">Rectangle</button>
+          <button type="button" id="toolPenBtn" class="btn btn-xs btn-outline" data-i18n="toolPenBtn">Pen</button>
+          <button type="button" id="toolUndoBtn" class="btn btn-xs btn-ghost" data-i18n="toolUndoBtn">Undo</button>
+        </div>
+      </div>
+      <div class="modal-body annotator-body">
+        <canvas id="annotatorCanvas"></canvas>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="cancelAnnotateBtn" class="btn btn-sm btn-ghost" data-i18n="cancelBtn">Cancel</button>
+        <button type="button" id="saveAnnotateBtn" class="btn btn-sm btn-primary" data-i18n="saveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Video Preview Modal -->
+  <div id="videoPreviewModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Video Preview">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <span id="videoPreviewTitle" class="modal-title" data-i18n="modalVideoTitle">Video Preview</span>
+        <button type="button" id="closeVideoPreviewBtn" class="icon-btn" data-i18n-title="closeTitle" title="Close">✕</button>
+      </div>
+      <div class="modal-body annotator-body">
+        <video id="videoPreviewPlayer" class="video-preview-player" controls playsinline></video>
+      </div>
+    </div>
+  </div>
+
+  <!-- Jira Issue Transition Modal (Close / Reopen) -->
+  <div id="transitionModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="transitionModalTitle">
+    <div id="transitionModalBackdrop" class="modal-backdrop"></div>
+    <div class="modal-dialog transition-modal-dialog">
+      <div class="modal-header">
+        <div class="transition-modal-head-left">
+          <span id="transitionModalTitle" class="modal-title">Close</span>
+          <span id="transitionStatusFlow" class="transition-flow-badge hidden"></span>
+        </div>
+        <button type="button" id="closeTransitionModalBtn" class="icon-btn" data-i18n-title="closeTitle" title="Close">✕</button>
+      </div>
+      <div class="modal-body transition-modal-body">
+        <div id="transitionIssueMeta" class="transition-issue-meta hidden">
+          <a id="transitionIssueKeyLink" class="history-key" href="#" target="_blank" rel="noopener noreferrer"></a>
+          <span id="transitionIssueSummary" class="transition-issue-summary"></span>
+        </div>
+        <div id="transitionLoadingHint" class="empty-hint hidden" data-i18n="transitionLoading">Loading Jira transition fields...</div>
+        <div id="transitionErrorBox" class="transition-error-box hidden"></div>
+        <div id="transitionFormContent" class="hidden">
+          <div id="transitionFieldsContainer"></div>
+          <div id="transitionCommentWrap" class="form-field transition-comment-field">
+            <label class="label" for="transitionCommentInput">
+              <span data-i18n="transitionCommentLabel">Comment</span>
+              <span class="req">*</span>
+            </label>
+            <textarea
+              id="transitionCommentInput"
+              class="textarea textarea-sm"
+              rows="3"
+              data-i18n-placeholder="transitionCommentPlaceholder"
+              placeholder="Add a comment..."
+            ></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="cancelTransitionBtn" class="btn btn-sm btn-ghost" data-i18n="cancelBtn">Cancel</button>
+        <button type="button" id="submitTransitionBtn" class="btn btn-sm btn-primary" data-i18n="confirmBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Onboarding / Quick Start Guide Overlay -->
+  <div id="onboardingOverlay" class="guide-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div id="onboardingBackdrop" class="guide-backdrop"></div>
+    <div id="onboardingCard" class="guide-card">
+      <div class="guide-card-top">
+        <div class="guide-step-meta">
+          <span id="guideIcon" class="guide-step-icon" aria-hidden="true">🚀</span>
+          <span id="guideStepBadge" class="guide-step-badge">1 / 6</span>
+        </div>
+        <button type="button" id="guideCloseBtn" class="icon-btn guide-close-btn" data-i18n-title="closeTitle" title="Close">✕</button>
+      </div>
+      <h3 id="guideTitle" class="guide-title"></h3>
+      <p id="guideDesc" class="guide-desc"></p>
+      <ul id="guideBullets" class="guide-bullets hidden"></ul>
+      <div id="guideTip" class="guide-tip hidden"></div>
+      <div id="guideDots" class="guide-dots" aria-hidden="true"></div>
+      <div class="guide-footer">
+        <button type="button" id="guideSkipBtn" class="btn btn-sm btn-ghost" data-i18n="guideSkipBtn">Skip</button>
+        <div class="guide-nav-actions">
+          <button type="button" id="guidePrevBtn" class="btn btn-sm btn-outline hidden" data-i18n="guidePrevBtn">Back</button>
+          <button type="button" id="guideActionBtn" class="btn btn-sm btn-outline hidden"></button>
+          <button type="button" id="guideNextBtn" class="btn btn-sm btn-primary" data-i18n="guideNextBtn">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="sidepanel.js" type="module"></script>
+</body>
+</html>
