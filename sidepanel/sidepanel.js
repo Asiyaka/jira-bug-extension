@@ -518,6 +518,22 @@ function getJiraHostLabel(rawUrl) {
   }
 }
 
+function buildJiraLoginUrl(rawUrl, deploymentMode = 'auto') {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  const normalized = (/^https?:\/\//i.test(s) ? s : `https://${s}`).replace(/\/+$/, '');
+  if (/\/login(?:\.jsp)?(?:[?#]|$)/i.test(normalized)) {
+    return normalized;
+  }
+  const isCloud =
+    deploymentMode === 'cloud' ||
+    (deploymentMode !== 'server' && /\.atlassian\.net(?:\/|$)/i.test(normalized));
+  if (isCloud) {
+    return normalized;
+  }
+  return `${normalized}/login.jsp?os_destination=%2Fsecure%2FDashboard.jspa`;
+}
+
 function updateConnectionBadge() {
   const configured = Boolean(state.config.baseUrl);
   const host = getJiraHostLabel(state.config.baseUrl);
@@ -6780,9 +6796,7 @@ async function handleTestConnection(options = {}) {
 
     if (isCookieUnauthorized) {
       const host = getJiraHostLabel(tempCfg.baseUrl) || tempCfg.baseUrl;
-      const loginUrl = /^https?:\/\//i.test(tempCfg.baseUrl)
-        ? tempCfg.baseUrl
-        : `https://${tempCfg.baseUrl}`;
+      const loginUrl = buildJiraLoginUrl(tempCfg.baseUrl, tempCfg.deploymentMode);
       els.testConnResult.className = 'conn-test-result conn-test-result--auth';
       els.testConnResult.innerHTML = `
         <div class="conn-test-auth-title">${escapeHtml(t('connNotLoggedInTitle'))}</div>
@@ -7226,12 +7240,11 @@ function bindEvents() {
   els.connBadge.addEventListener('click', () => switchTab('settings'));
   els.goSettingsBtn.addEventListener('click', () => switchTab('settings'));
   els.openJiraLoginBtn?.addEventListener('click', () => {
-    const raw = String(state.config.baseUrl || '').trim();
-    if (!raw) {
+    const url = buildJiraLoginUrl(state.config.baseUrl, state.config.deploymentMode);
+    if (!url) {
       switchTab('settings');
       return;
     }
-    const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     chrome.tabs.create({ url });
   });
   els.recheckAuthBtn?.addEventListener('click', () => {
