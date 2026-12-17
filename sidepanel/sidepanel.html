@@ -369,7 +369,7 @@
                   type="text"
                   class="input"
                   data-i18n-placeholder="tplPageUrlPlaceholder"
-                  placeholder="Auto-filled from non-Jira active tab (or paste target URL)"
+                  placeholder="Paste affected page URL (or click Use Current URL)"
                   autocomplete="off"
                 />
               </div>
@@ -993,6 +993,7 @@
             </div>
             <div class="about-version-actions">
               <button type="button" id="aboutOpenUpdateBtn" class="btn btn-xs btn-primary hidden" data-i18n="updateNowBtn">Update</button>
+              <button type="button" id="aboutReloadBtn" class="btn btn-xs btn-outline" data-i18n="reloadExtensionBtn" data-i18n-title="reloadExtensionTitle">↻ Reload</button>
               <button type="button" id="checkUpdatesBtn" class="btn btn-xs btn-outline" data-i18n="checkUpdatesBtn">Check for Updates</button>
             </div>
           </div>
@@ -1121,6 +1122,7 @@
 
         <div class="update-steps-box">
           <div class="update-section-title" data-i18n="updateStepsTitle">How to Update</div>
+          <p class="update-step-line" data-i18n-html="updateStepScriptHtml"></p>
           <p class="update-step-line" data-i18n-html="updateStepGitHtml"></p>
           <p class="update-step-line" data-i18n-html="updateStepZipHtml"></p>
         </div>

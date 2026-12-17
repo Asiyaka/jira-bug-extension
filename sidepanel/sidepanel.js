@@ -73,7 +73,7 @@ const state = {
   primaryReqKey: '',
   descriptionMode: 'template',
   templateMemory: { accountInfo: '', tenantInfo: '' },
-  templateManualEdited: { osBrowser: false, browserWebView: false, pageUrl: false },
+  templateManualEdited: { osBrowser: false, browserWebView: false },
   activeTab: null,
   pageEnv: null,
   logs: [],
@@ -159,6 +159,7 @@ const els = {
   aboutUpdateDot: $('aboutUpdateDot'),
   aboutUpdateStatus: $('aboutUpdateStatus'),
   aboutOpenUpdateBtn: $('aboutOpenUpdateBtn'),
+  aboutReloadBtn: $('aboutReloadBtn'),
   checkUpdatesBtn: $('checkUpdatesBtn'),
   updateModal: $('updateModal'),
   updateModalBackdrop: $('updateModalBackdrop'),
@@ -714,10 +715,7 @@ async function loadStorage() {
       if (t.accountInfo !== undefined && t.accountInfo !== '') els.tplAccountInput.value = t.accountInfo;
       if (t.tenantInfo !== undefined && t.tenantInfo !== '') els.tplTenantInput.value = t.tenantInfo;
       if (t.moduleScenario) els.tplModuleInput.value = t.moduleScenario;
-      if (t.affectedPageUrl) {
-        els.tplPageUrlInput.value = t.affectedPageUrl;
-        state.templateManualEdited.pageUrl = true;
-      }
+      if (t.affectedPageUrl) els.tplPageUrlInput.value = t.affectedPageUrl;
       if (t.stepsToReproduce) els.tplStepsInput.value = t.stepsToReproduce;
       if (t.actualResult) els.tplActualInput.value = t.actualResult;
       if (t.expectedResult) els.tplExpectedInput.value = t.expectedResult;
@@ -878,16 +876,6 @@ async function refreshPageCapture(silent = false) {
   }
 }
 
-function isJiraSiteUrl(rawUrl) {
-  const url = String(rawUrl || '').trim();
-  if (!url) return false;
-  const base = String(state.config.baseUrl || '').trim().replace(/\/+$/, '');
-  if (base && url.toLowerCase().startsWith(base.toLowerCase())) {
-    return true;
-  }
-  return false;
-}
-
 function syncTemplateAndDynamicEnvFromCapture(force = false) {
   const env = state.pageEnv;
   if (!env) return;
@@ -895,7 +883,6 @@ function syncTemplateAndDynamicEnvFromCapture(force = false) {
   if (force) {
     state.templateManualEdited.osBrowser = false;
     state.templateManualEdited.browserWebView = false;
-    state.templateManualEdited.pageUrl = false;
   }
 
   if ((force || !state.templateManualEdited.osBrowser) && env.userAgent) {
@@ -904,16 +891,6 @@ function syncTemplateAndDynamicEnvFromCapture(force = false) {
 
   if ((force || !state.templateManualEdited.browserWebView) && env.userAgent) {
     els.tplBrowserWebViewInput.value = env.userAgent;
-  }
-
-  const capturedUrl = String(env.url || '').trim();
-  const isHttp = /^https?:\/\//i.test(capturedUrl);
-  if (isHttp) {
-    if (force) {
-      els.tplPageUrlInput.value = capturedUrl;
-    } else if (!state.templateManualEdited.pageUrl && !isJiraSiteUrl(capturedUrl)) {
-      els.tplPageUrlInput.value = capturedUrl;
-    }
   }
 
   // Also sync Client Terminal & Occurred At in Jira dynamic fields if loaded
@@ -4084,6 +4061,7 @@ async function submitBug() {
   els.summaryInput.value = '';
   els.descriptionInput.value = '';
   els.tplModuleInput.value = '';
+  els.tplPageUrlInput.value = '';
   els.tplStepsInput.value = '';
   els.tplActualInput.value = '';
   els.tplExpectedInput.value = '';
@@ -4464,8 +4442,7 @@ async function cloneBugRecordToForm(record) {
     els.tplEvidenceInput.value = tpl.evidence || '';
     state.templateManualEdited = {
       osBrowser: Boolean(tpl.osBrowser),
-      browserWebView: Boolean(tpl.browserWebView),
-      pageUrl: Boolean(tpl.affectedPageUrl)
+      browserWebView: Boolean(tpl.browserWebView)
     };
     syncTemplateFieldsForPlatform();
   } else {
@@ -7102,6 +7079,11 @@ function bindEvents() {
   if (els.aboutOpenUpdateBtn) {
     els.aboutOpenUpdateBtn.addEventListener('click', () => openUpdateModal());
   }
+  if (els.aboutReloadBtn) {
+    els.aboutReloadBtn.addEventListener('click', () => {
+      chrome.runtime.reload();
+    });
+  }
   if (els.checkUpdatesBtn) {
     els.checkUpdatesBtn.addEventListener('click', () =>
       checkForExtensionUpdate({ silent: false, openModalOnUpdate: true })
@@ -7511,7 +7493,6 @@ function bindEvents() {
       return;
     }
     els.tplPageUrlInput.value = url;
-    state.templateManualEdited.pageUrl = true;
     scheduleSaveDraft();
     showToast(t('toastFilledUrl'));
   });
@@ -7522,10 +7503,6 @@ function bindEvents() {
   });
   els.tplBrowserWebViewInput.addEventListener('input', () => {
     state.templateManualEdited.browserWebView = true;
-    scheduleSaveDraft();
-  });
-  els.tplPageUrlInput.addEventListener('input', () => {
-    state.templateManualEdited.pageUrl = true;
     scheduleSaveDraft();
   });
   els.tplAccountInput.addEventListener('input', () => {
@@ -7540,6 +7517,7 @@ function bindEvents() {
     els.tplAppVersionInput,
     els.tplDeviceOsInput,
     els.tplModuleInput,
+    els.tplPageUrlInput,
     els.tplStepsInput,
     els.tplActualInput,
     els.tplExpectedInput,
@@ -8350,7 +8328,7 @@ function bindEvents() {
     els.tplTraceIdInput.value = '';
     els.tplApiCurlInput.value = '';
     els.tplEvidenceInput.value = '';
-    state.templateManualEdited = { osBrowser: false, browserWebView: false, pageUrl: false };
+    state.templateManualEdited = { osBrowser: false, browserWebView: false };
     state.dynamicManualEdited.clear();
     state.selectedSuccessNetIds.clear();
     state.manualNetwork = [];
