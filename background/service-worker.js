@@ -890,13 +890,87 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 6000) {
   }
 }
 
+async function fetchTextWithTimeout(url, options = {}, timeoutMs = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      ...options,
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function extractChangelogSince(markdown, currentVersion) {
+  const text = String(markdown || '').replace(/\r\n/g, '\n');
+  if (!text.trim()) return '';
+  const headingRe = /^##\s+v?(\d+(?:\.\d+)*)\b[^\n]*/gm;
+  const matches = [];
+  let m;
+  while ((m = headingRe.exec(text)) !== null) {
+    matches.push({
+      version: normalizeSemver(m[1]),
+      header: m[0].replace(/^##\s+/, '').trim(),
+      start: m.index,
+      bodyStart: m.index + m[0].length
+    });
+  }
+  if (!matches.length) return '';
+
+  const sections = [];
+  for (let i = 0; i < matches.length; i++) {
+    const cur = matches[i];
+    const end = i + 1 < matches.length ? matches[i + 1].start : text.length;
+    const body = text.slice(cur.bodyStart, end).trim();
+    if (!body) continue;
+    if (compareSemver(cur.version, currentVersion) > 0) {
+      sections.push(`${cur.header}\n${body}`);
+    }
+  }
+  if (!sections.length && matches.length > 0) {
+    const first = matches[0];
+    const end = matches.length > 1 ? matches[1].start : text.length;
+    const body = text.slice(first.bodyStart, end).trim();
+    if (body) sections.push(`${first.header}\n${body}`);
+  }
+  return sections.join('\n\n').trim();
+}
+
+function extractReleaseSummary(notes) {
+  const lines = String(notes || '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  for (const line of lines) {
+    if (/^#{1,6}\s+/.test(line)) continue;
+    if (/^v?\d+(?:\.\d+)+(?:\s*\([^)]*\))?$/i.test(line)) continue;
+    const cleaned = line.replace(/^[-*•·]\s+/, '').trim();
+    if (cleaned) {
+      return cleaned.length > 72 ? `${cleaned.slice(0, 72)}…` : cleaned;
+    }
+  }
+  return '';
+}
+
 async function checkExtensionUpdate() {
   const { owner, repo, branch } = GITHUB_UPDATE_CONFIG;
   const currentVersion = normalizeSemver(chrome.runtime.getManifest()?.version || '0.0.0');
   const repoUrl = `https://github.com/${owner}/${repo}`;
   const mainZipUrl = `${repoUrl}/archive/refs/heads/${branch}.zip`;
   const rawManifestUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/manifest.json`;
+  const rawChangelogUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/CHANGELOG.md`;
   const releaseApiUrl = `https://api.github.com/repos/${owner}/${repo}/releases/latest`;
+  const commitsApiUrl = `https://api.github.com/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=6`;
 
   const [manifestRes, releaseRes] = await Promise.allSettled([
     fetchJsonWithTimeout(rawManifestUrl, {}, 6000),
@@ -947,13 +1021,48 @@ async function checkExtensionUpdate() {
   }
 
   const hasUpdate = compareSemver(latestVersion, currentVersion) > 0;
+  let finalReleaseNotes = source === 'release' ? releaseNotes : '';
+
+  // When a newer version is available and no GitHub Release notes exist,
+  // fetch CHANGELOG.md first, then fall back to recent commit messages.
+  if (hasUpdate && !finalReleaseNotes) {
+    try {
+      const changelogMd = await fetchTextWithTimeout(rawChangelogUrl, {}, 5000);
+      finalReleaseNotes = extractChangelogSince(changelogMd, currentVersion);
+    } catch {
+      // Fall through to commits API
+    }
+    if (!finalReleaseNotes) {
+      try {
+        const commits = await fetchJsonWithTimeout(
+          commitsApiUrl,
+          { headers: { Accept: 'application/vnd.github+json' } },
+          5000
+        );
+        if (Array.isArray(commits) && commits.length > 0) {
+          finalReleaseNotes = commits
+            .map((c) => {
+              const subject = String(c?.commit?.message || '').split('\n')[0].trim();
+              const sha = String(c?.sha || '').slice(0, 7);
+              return subject ? `- ${subject}${sha ? ` (${sha})` : ''}` : '';
+            })
+            .filter(Boolean)
+            .join('\n');
+        }
+      } catch {
+        // Ignore commit fetch failures; UI will show default text
+      }
+    }
+  }
+
   return {
     ok: true,
     hasUpdate,
     currentVersion,
     latestVersion,
     source,
-    releaseNotes: source === 'release' ? releaseNotes : '',
+    releaseNotes: finalReleaseNotes,
+    releaseSummary: extractReleaseSummary(finalReleaseNotes),
     releaseUrl: source === 'release' && releaseUrl ? releaseUrl : `${repoUrl}/commits/${branch}`,
     downloadUrl: source === 'release' && releaseZipUrl ? releaseZipUrl : mainZipUrl,
     repoUrl,

@@ -1007,6 +1007,7 @@
               <div id="aboutInstallDirHint" class="about-version-status" data-i18n="aboutInstallDirHintUnbound">Bind your local extension folder to enable one-click in-browser updates</div>
             </div>
             <div class="about-version-actions">
+              <button type="button" id="aboutOpenExtPageBtn" class="btn btn-xs btn-ghost" data-i18n="viewInstallPathBtn" data-i18n-title="viewInstallPathTitle">View Path ↗</button>
               <button type="button" id="aboutBindDirBtn" class="btn btn-xs btn-outline" data-i18n="bindInstallDirBtn">Bind Folder</button>
               <button type="button" id="aboutClearDirBtn" class="btn btn-xs btn-ghost hidden" data-i18n="clearInstallDirBtn">Unbind</button>
             </div>
@@ -1130,7 +1131,10 @@
 
         <div class="update-target-dir-bar">
           <span id="updateTargetDirText" class="update-target-dir-text"></span>
-          <button type="button" id="updateChangeDirBtn" class="btn-link" data-i18n="changeInstallDirLink">Change</button>
+          <div class="about-version-actions">
+            <button type="button" id="updateOpenExtPageBtn" class="btn-link" data-i18n="viewInstallPathLink">View Path ↗</button>
+            <button type="button" id="updateChangeDirBtn" class="btn-link" data-i18n="changeInstallDirLink">Change</button>
+          </div>
         </div>
 
         <div id="updateAutoProgress" class="update-auto-progress hidden"></div>
@@ -1144,6 +1148,7 @@
 
         <div class="update-steps-box">
           <div class="update-section-title" data-i18n="updateStepsTitle">How to Update</div>
+          <p id="updatePrimaryGuideLine" class="update-step-line"></p>
           <p class="update-step-line" data-i18n-html="updateStepScriptHtml"></p>
           <p class="update-step-line" data-i18n-html="updateStepGitHtml"></p>
           <p class="update-step-line" data-i18n-html="updateStepZipHtml"></p>

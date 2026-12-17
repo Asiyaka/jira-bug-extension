@@ -21,7 +21,8 @@ import {
   clearInstallDirHandle,
   inspectInstallDirHandle,
   pickAndBindInstallDir,
-  applyOnlineUpdateToDirectory
+  applyOnlineUpdateToDirectory,
+  downloadCleanExtensionZip
 } from '../lib/local-updater.js';
 
 const STORAGE_KEYS = {
@@ -145,6 +146,7 @@ const state = {
     latestVersion: '',
     hasUpdate: false,
     releaseNotes: '',
+    releaseSummary: '',
     releaseUrl: 'https://github.com/Asiyaka/jira-bug-extension',
     downloadUrl: 'https://github.com/Asiyaka/jira-bug-extension/archive/refs/heads/main.zip',
     repoUrl: 'https://github.com/Asiyaka/jira-bug-extension',
@@ -177,6 +179,7 @@ const els = {
   checkUpdatesBtn: $('checkUpdatesBtn'),
   aboutInstallDirBadge: $('aboutInstallDirBadge'),
   aboutInstallDirHint: $('aboutInstallDirHint'),
+  aboutOpenExtPageBtn: $('aboutOpenExtPageBtn'),
   aboutBindDirBtn: $('aboutBindDirBtn'),
   aboutClearDirBtn: $('aboutClearDirBtn'),
   updateModal: $('updateModal'),
@@ -185,7 +188,9 @@ const els = {
   updateCurrentVerText: $('updateCurrentVerText'),
   updateLatestVerText: $('updateLatestVerText'),
   updateNotesBox: $('updateNotesBox'),
+  updatePrimaryGuideLine: $('updatePrimaryGuideLine'),
   updateTargetDirText: $('updateTargetDirText'),
+  updateOpenExtPageBtn: $('updateOpenExtPageBtn'),
   updateChangeDirBtn: $('updateChangeDirBtn'),
   updateAutoProgress: $('updateAutoProgress'),
   updateAutoInstallBtn: $('updateAutoInstallBtn'),
@@ -7111,11 +7116,17 @@ function bindEvents() {
       checkForExtensionUpdate({ silent: false, openModalOnUpdate: true })
     );
   }
+  if (els.aboutOpenExtPageBtn) {
+    els.aboutOpenExtPageBtn.addEventListener('click', () => openExtensionDetailsPage());
+  }
   if (els.aboutBindDirBtn) {
     els.aboutBindDirBtn.addEventListener('click', () => handleBindInstallDir());
   }
   if (els.aboutClearDirBtn) {
     els.aboutClearDirBtn.addEventListener('click', () => handleClearInstallDir());
+  }
+  if (els.updateOpenExtPageBtn) {
+    els.updateOpenExtPageBtn.addEventListener('click', () => openExtensionDetailsPage());
   }
   if (els.updateChangeDirBtn) {
     els.updateChangeDirBtn.addEventListener('click', () => handleBindInstallDir());
@@ -7133,11 +7144,21 @@ function bindEvents() {
     els.updateModalBackdrop.addEventListener('click', () => closeUpdateModal());
   }
   if (els.updateDownloadZipBtn) {
-    els.updateDownloadZipBtn.addEventListener('click', () => {
+    els.updateDownloadZipBtn.addEventListener('click', async () => {
       const url = state.updateCheck.downloadUrl;
-      if (url) {
+      if (!url) return;
+      const btn = els.updateDownloadZipBtn;
+      btn.disabled = true;
+      btn.textContent = t('updateDownloadingZipBtn');
+      try {
+        await downloadCleanExtensionZip(url, state.updateCheck.latestVersion, 'jira-bug-extension');
+        showToast(t('toastUpdateDownloadStarted'), 'info', 4200);
+      } catch {
         chrome.tabs.create({ url });
         showToast(t('toastUpdateDownloadStarted'), 'info', 4200);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = t('updateDownloadZipBtn');
       }
     });
   }
@@ -9003,7 +9024,9 @@ function renderUpdateUI() {
     const showBanner = hasUpdate && info.dismissedVersion !== latest;
     els.updateBanner.classList.toggle('hidden', !showBanner);
     if (showBanner && els.updateBannerText) {
-      els.updateBannerText.textContent = t('updateBannerText', { current, latest });
+      els.updateBannerText.textContent = info.releaseSummary
+        ? t('updateBannerTextWithSummary', { latest, summary: info.releaseSummary })
+        : t('updateBannerText', { current, latest });
     }
   }
 
@@ -9083,6 +9106,17 @@ function renderInstallDirUI() {
       ? t('updateAutoInstallingBtn')
       : t('updateAutoInstallBtn');
   }
+  if (els.updatePrimaryGuideLine) {
+    els.updatePrimaryGuideLine.innerHTML = bound
+      ? t('updateGuideBoundHtml', { name: escapeHtml(dir.name) })
+      : t('updateGuideUnboundHtml');
+  }
+}
+
+function openExtensionDetailsPage() {
+  const extId = chrome?.runtime?.id;
+  const url = extId ? `chrome://extensions/?id=${extId}` : 'chrome://extensions/';
+  chrome.tabs.create({ url });
 }
 
 async function loadSavedInstallDir() {
@@ -9289,6 +9323,7 @@ async function checkForExtensionUpdate({ silent = true, openModalOnUpdate = fals
     state.updateCheck.latestVersion = res.latestVersion || state.updateCheck.currentVersion;
     state.updateCheck.hasUpdate = Boolean(res.hasUpdate);
     state.updateCheck.releaseNotes = res.releaseNotes || '';
+    state.updateCheck.releaseSummary = res.releaseSummary || '';
     state.updateCheck.releaseUrl = res.releaseUrl || state.updateCheck.repoUrl;
     state.updateCheck.downloadUrl = res.downloadUrl || state.updateCheck.downloadUrl;
     state.updateCheck.repoUrl = res.repoUrl || state.updateCheck.repoUrl;
