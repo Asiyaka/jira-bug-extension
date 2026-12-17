@@ -15,6 +15,14 @@ import {
   t,
   applyI18nToDom
 } from './i18n.js';
+import {
+  isDirectoryPickerSupported,
+  getSavedInstallDirHandle,
+  clearInstallDirHandle,
+  inspectInstallDirHandle,
+  pickAndBindInstallDir,
+  applyOnlineUpdateToDirectory
+} from '../lib/local-updater.js';
 
 const STORAGE_KEYS = {
   CONFIG: 'jira_bug_helper_config_v1',
@@ -143,6 +151,12 @@ const state = {
     gitPullCmd: 'git pull origin main',
     error: '',
     dismissedVersion: ''
+  },
+  installDir: {
+    handle: null,
+    name: '',
+    isGitRepo: false,
+    updating: false
   }
 };
 
@@ -161,12 +175,20 @@ const els = {
   aboutOpenUpdateBtn: $('aboutOpenUpdateBtn'),
   aboutReloadBtn: $('aboutReloadBtn'),
   checkUpdatesBtn: $('checkUpdatesBtn'),
+  aboutInstallDirBadge: $('aboutInstallDirBadge'),
+  aboutInstallDirHint: $('aboutInstallDirHint'),
+  aboutBindDirBtn: $('aboutBindDirBtn'),
+  aboutClearDirBtn: $('aboutClearDirBtn'),
   updateModal: $('updateModal'),
   updateModalBackdrop: $('updateModalBackdrop'),
   closeUpdateModalBtn: $('closeUpdateModalBtn'),
   updateCurrentVerText: $('updateCurrentVerText'),
   updateLatestVerText: $('updateLatestVerText'),
   updateNotesBox: $('updateNotesBox'),
+  updateTargetDirText: $('updateTargetDirText'),
+  updateChangeDirBtn: $('updateChangeDirBtn'),
+  updateAutoProgress: $('updateAutoProgress'),
+  updateAutoInstallBtn: $('updateAutoInstallBtn'),
   updateDownloadZipBtn: $('updateDownloadZipBtn'),
   updateCopyGitBtn: $('updateCopyGitBtn'),
   updateViewGithubBtn: $('updateViewGithubBtn'),
@@ -7089,6 +7111,18 @@ function bindEvents() {
       checkForExtensionUpdate({ silent: false, openModalOnUpdate: true })
     );
   }
+  if (els.aboutBindDirBtn) {
+    els.aboutBindDirBtn.addEventListener('click', () => handleBindInstallDir());
+  }
+  if (els.aboutClearDirBtn) {
+    els.aboutClearDirBtn.addEventListener('click', () => handleClearInstallDir());
+  }
+  if (els.updateChangeDirBtn) {
+    els.updateChangeDirBtn.addEventListener('click', () => handleBindInstallDir());
+  }
+  if (els.updateAutoInstallBtn) {
+    els.updateAutoInstallBtn.addEventListener('click', () => handleOneClickOnlineUpdate());
+  }
   if (els.closeUpdateModalBtn) {
     els.closeUpdateModalBtn.addEventListener('click', () => closeUpdateModal());
   }
@@ -9005,6 +9039,189 @@ function renderUpdateUI() {
   if (els.updateModal && !els.updateModal.classList.contains('hidden')) {
     syncUpdateModalContent();
   }
+  renderInstallDirUI();
+}
+
+function renderInstallDirUI() {
+  const dir = state.installDir;
+  const bound = Boolean(dir.handle && dir.name);
+  const supported = isDirectoryPickerSupported();
+
+  if (els.aboutInstallDirBadge) {
+    els.aboutInstallDirBadge.classList.toggle('is-bound', bound);
+    els.aboutInstallDirBadge.textContent = bound
+      ? t('aboutInstallDirBound', { name: dir.name })
+      : t('aboutInstallDirUnbound');
+  }
+  if (els.aboutInstallDirHint) {
+    els.aboutInstallDirHint.textContent = bound
+      ? dir.isGitRepo
+        ? t('aboutInstallDirHintBoundGit')
+        : t('aboutInstallDirHintBound')
+      : t('aboutInstallDirHintUnbound');
+  }
+  if (els.aboutBindDirBtn) {
+    els.aboutBindDirBtn.disabled = !supported || dir.updating;
+    els.aboutBindDirBtn.textContent = bound ? t('changeInstallDirBtn') : t('bindInstallDirBtn');
+  }
+  if (els.aboutClearDirBtn) {
+    els.aboutClearDirBtn.classList.toggle('hidden', !bound);
+    els.aboutClearDirBtn.disabled = dir.updating;
+  }
+  if (els.updateTargetDirText) {
+    els.updateTargetDirText.textContent = bound
+      ? t('updateTargetDirBound', { name: dir.name })
+      : t('updateTargetDirUnbound');
+  }
+  if (els.updateChangeDirBtn) {
+    els.updateChangeDirBtn.classList.toggle('hidden', !bound);
+    els.updateChangeDirBtn.disabled = dir.updating;
+  }
+  if (els.updateAutoInstallBtn) {
+    els.updateAutoInstallBtn.disabled = !supported || dir.updating;
+    els.updateAutoInstallBtn.textContent = dir.updating
+      ? t('updateAutoInstallingBtn')
+      : t('updateAutoInstallBtn');
+  }
+}
+
+async function loadSavedInstallDir() {
+  const handle = await getSavedInstallDirHandle();
+  if (!handle) {
+    state.installDir.handle = null;
+    state.installDir.name = '';
+    state.installDir.isGitRepo = false;
+    renderInstallDirUI();
+    return;
+  }
+  state.installDir.handle = handle;
+  state.installDir.name = handle.name || '';
+  try {
+    if (typeof handle.queryPermission === 'function') {
+      const perm = await handle.queryPermission({ mode: 'readwrite' });
+      if (perm === 'granted') {
+        const info = await inspectInstallDirHandle(handle);
+        state.installDir.isGitRepo = info.isGitRepo;
+      }
+    }
+  } catch {
+    // Permission not yet granted until user gesture; keep saved handle & folder name
+  }
+  renderInstallDirUI();
+}
+
+function showInstallDirError(err) {
+  if (!err || err.name === 'AbortError') return;
+  if (err.code === 'UNSUPPORTED_API') {
+    showToast(t('toastInstallDirUnsupported'), 'error', 4200);
+    return;
+  }
+  if (err.code === 'INVALID_EXTENSION_DIR') {
+    showToast(t('toastInstallDirInvalid'), 'error', 4200);
+    return;
+  }
+  if (err.code === 'PERMISSION_DENIED') {
+    showToast(t('toastInstallDirPermDenied'), 'error', 4200);
+    return;
+  }
+  if (err.name === 'SecurityError') {
+    showToast(t('toastInstallDirRestricted'), 'error', 4800);
+    return;
+  }
+  showToast(t('updateProgressFailed', { err: err.message || t('unknownError') }), 'error', 4200);
+}
+
+async function handleBindInstallDir() {
+  try {
+    const bound = await pickAndBindInstallDir();
+    state.installDir.handle = bound.handle;
+    state.installDir.name = bound.name;
+    state.installDir.isGitRepo = bound.isGitRepo;
+    renderInstallDirUI();
+    showToast(t('toastInstallDirBound', { name: bound.name }), 'success', 2800);
+    return bound.handle;
+  } catch (err) {
+    showInstallDirError(err);
+    return null;
+  }
+}
+
+async function handleClearInstallDir() {
+  await clearInstallDirHandle();
+  state.installDir.handle = null;
+  state.installDir.name = '';
+  state.installDir.isGitRepo = false;
+  renderInstallDirUI();
+  showToast(t('toastInstallDirCleared'), 'info', 2200);
+}
+
+function setAutoUpdateProgress(message, isError = false) {
+  if (!els.updateAutoProgress) return;
+  if (!message) {
+    els.updateAutoProgress.classList.add('hidden');
+    els.updateAutoProgress.classList.remove('is-error');
+    els.updateAutoProgress.textContent = '';
+    return;
+  }
+  els.updateAutoProgress.classList.remove('hidden');
+  els.updateAutoProgress.classList.toggle('is-error', Boolean(isError));
+  els.updateAutoProgress.textContent = message;
+}
+
+async function handleOneClickOnlineUpdate() {
+  if (state.installDir.updating) return;
+
+  let handle = state.installDir.handle;
+  if (!handle) {
+    handle = await handleBindInstallDir();
+    if (!handle) return;
+  }
+
+  state.installDir.updating = true;
+  renderInstallDirUI();
+  setAutoUpdateProgress(t('updateProgressDownloading'), false);
+
+  try {
+    const zipUrl = state.updateCheck.downloadUrl;
+    const dirName = state.installDir.name || handle.name || '';
+    const result = await applyOnlineUpdateToDirectory(handle, zipUrl, (p) => {
+      if (p.stage === 'downloading') {
+        setAutoUpdateProgress(t('updateProgressDownloading'), false);
+      } else if (p.stage === 'extracting') {
+        setAutoUpdateProgress(t('updateProgressExtracting'), false);
+      } else if (p.stage === 'writing') {
+        setAutoUpdateProgress(
+          t('updateProgressWriting', { name: dirName, done: p.done, total: p.total }),
+          false
+        );
+      }
+    });
+
+    const ver = result.newVersion || state.updateCheck.latestVersion || state.updateCheck.currentVersion;
+    const doneMsg = t('updateProgressDone', { version: ver, count: result.fileCount });
+    setAutoUpdateProgress(doneMsg, false);
+    showToast(doneMsg, 'success', 2600);
+    setTimeout(() => {
+      chrome.runtime.reload();
+    }, 650);
+  } catch (err) {
+    state.installDir.updating = false;
+    renderInstallDirUI();
+    if (err?.name === 'AbortError') {
+      setAutoUpdateProgress('');
+      return;
+    }
+    showInstallDirError(err);
+    const errText =
+      err?.code === 'PERMISSION_DENIED'
+        ? t('toastInstallDirPermDenied')
+        : err?.code === 'INVALID_EXTENSION_DIR'
+          ? t('toastInstallDirInvalid')
+          : err?.name === 'SecurityError'
+            ? t('toastInstallDirRestricted')
+            : t('updateProgressFailed', { err: err?.message || t('unknownError') });
+    setAutoUpdateProgress(errText, true);
+  }
 }
 
 function syncUpdateModalContent() {
@@ -9021,6 +9238,7 @@ function syncUpdateModalContent() {
   if (els.updateNotesBox) {
     els.updateNotesBox.textContent = info.releaseNotes || t('updateNotesDefault');
   }
+  renderInstallDirUI();
 }
 
 function openUpdateModal() {
@@ -9101,6 +9319,7 @@ async function init() {
   applyLanguageUI('auto', false);
   bindEvents();
   await loadStorage();
+  await loadSavedInstallDir();
   applyLanguageUI(state.config.language || 'auto', false);
   syncSettingsFormFromState();
   updateConnectionBadge();

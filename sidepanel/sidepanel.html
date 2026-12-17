@@ -997,6 +997,20 @@
               <button type="button" id="checkUpdatesBtn" class="btn btn-xs btn-outline" data-i18n="checkUpdatesBtn">Check for Updates</button>
             </div>
           </div>
+
+          <div class="about-dir-row">
+            <div class="about-dir-info">
+              <div class="about-dir-line">
+                <span data-i18n="aboutInstallDirLabel">Install Folder</span>
+                <span id="aboutInstallDirBadge" class="mini-badge about-dir-badge" data-i18n="aboutInstallDirUnbound">Not Bound</span>
+              </div>
+              <div id="aboutInstallDirHint" class="about-version-status" data-i18n="aboutInstallDirHintUnbound">Bind your local extension folder to enable one-click in-browser updates</div>
+            </div>
+            <div class="about-version-actions">
+              <button type="button" id="aboutBindDirBtn" class="btn btn-xs btn-outline" data-i18n="bindInstallDirBtn">Bind Folder</button>
+              <button type="button" id="aboutClearDirBtn" class="btn btn-xs btn-ghost hidden" data-i18n="clearInstallDirBtn">Unbind</button>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -1114,8 +1128,16 @@
           <div id="updateNotesBox" class="update-notes-box"></div>
         </div>
 
+        <div class="update-target-dir-bar">
+          <span id="updateTargetDirText" class="update-target-dir-text"></span>
+          <button type="button" id="updateChangeDirBtn" class="btn-link" data-i18n="changeInstallDirLink">Change</button>
+        </div>
+
+        <div id="updateAutoProgress" class="update-auto-progress hidden"></div>
+
         <div class="update-action-grid">
-          <button type="button" id="updateDownloadZipBtn" class="btn btn-sm btn-primary" data-i18n="updateDownloadZipBtn">⬇ Download Latest ZIP</button>
+          <button type="button" id="updateAutoInstallBtn" class="btn btn-sm btn-primary update-auto-btn" data-i18n="updateAutoInstallBtn">⚡ One-Click Update &amp; Reload</button>
+          <button type="button" id="updateDownloadZipBtn" class="btn btn-sm btn-outline" data-i18n="updateDownloadZipBtn">⬇ Download Latest ZIP</button>
           <button type="button" id="updateCopyGitBtn" class="btn btn-sm btn-outline" data-i18n="updateCopyGitBtn">📋 Copy git pull</button>
           <button type="button" id="updateViewGithubBtn" class="btn btn-sm btn-ghost" data-i18n="updateViewGithubBtn">View on GitHub</button>
         </div>
