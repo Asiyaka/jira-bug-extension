@@ -81,8 +81,13 @@ const state = {
   linkedReqDetailsMap: {},
   primaryReqKey: '',
   descriptionMode: 'template',
+  guidelinesManualEdited: false,
+  guidelinesEditorOpen: false,
+  guidelinesSourceScope: '',
+  guidelinesDefaultText: '',
   templateMemory: { accountInfo: '', tenantInfo: '' },
   templateManualEdited: { osBrowser: false, browserWebView: false },
+  diagnosticGroups: [{ id: 'diag_init_1', apiName: '', traceId: '', apiCurl: '', sourceNetId: '' }],
   activeTab: null,
   pageEnv: null,
   logs: [],
@@ -133,7 +138,8 @@ const state = {
     fields: [],
     values: {},
     sources: {},
-    extractedRca: ''
+    extractedRca: '',
+    attachments: []
   },
   onboardingCompleted: false,
   guideOpen: false,
@@ -254,6 +260,14 @@ const els = {
 
   templateDescWrap: $('templateDescWrap'),
   rawDescWrap: $('rawDescWrap'),
+  bugGuidelinesBanner: $('bugGuidelinesBanner'),
+  includeGuidelinesCheck: $('includeGuidelinesCheck'),
+  bugGuidelinesSourceBadge: $('bugGuidelinesSourceBadge'),
+  toggleGuidelinesEditorBtn: $('toggleGuidelinesEditorBtn'),
+  bugGuidelinesPreview: $('bugGuidelinesPreview'),
+  bugGuidelinesEditorWrap: $('bugGuidelinesEditorWrap'),
+  bugGuidelinesInput: $('bugGuidelinesInput'),
+  resetGuidelinesBtn: $('resetGuidelinesBtn'),
   tplPlatformBadge: $('tplPlatformBadge'),
   syncTemplateEnvBtn: $('syncTemplateEnvBtn'),
   fillCurrentUrlBtn: $('fillCurrentUrlBtn'),
@@ -263,6 +277,7 @@ const els = {
   tplBrowserWebViewInput: $('tplBrowserWebViewInput'),
   tplAccountInput: $('tplAccountInput'),
   tplTenantInput: $('tplTenantInput'),
+  tplBusinessDataInput: $('tplBusinessDataInput'),
   tplModuleInput: $('tplModuleInput'),
   tplPageUrlLabelText: $('tplPageUrlLabelText'),
   tplPageUrlTag: $('tplPageUrlTag'),
@@ -270,8 +285,8 @@ const els = {
   tplStepsInput: $('tplStepsInput'),
   tplActualInput: $('tplActualInput'),
   tplExpectedInput: $('tplExpectedInput'),
-  tplTraceIdInput: $('tplTraceIdInput'),
-  tplApiCurlInput: $('tplApiCurlInput'),
+  diagGroupsContainer: $('diagGroupsContainer'),
+  addDiagGroupBtn: $('addDiagGroupBtn'),
   tplEvidenceInput: $('tplEvidenceInput'),
   descriptionInput: $('descriptionInput'),
   insertTemplateBtn: $('insertTemplateBtn'),
@@ -311,11 +326,17 @@ const els = {
   attachmentCard: $('attachmentCard'),
   attachmentCountBadge: $('attachmentCountBadge'),
   captureScreenshotBtn: $('captureScreenshotBtn'),
+  recordScreenBtn: $('recordScreenBtn'),
+  recordScreenMonitorBtn: $('recordScreenMonitorBtn'),
   uploadFileBtn: $('uploadFileBtn'),
   fileInput: $('fileInput'),
   attachmentGrid: $('attachmentGrid'),
 
   includeEnvCheck: $('includeEnvCheck'),
+  pageEnvCard: $('pageEnvCard'),
+  diagPanelNetwork: $('diagPanelNetwork'),
+  diagPanelConsole: $('diagPanelConsole'),
+  syncTraceFromNetBtn: $('syncTraceFromNetBtn'),
   envUrl: $('envUrl'),
   envUa: $('envUa'),
   envViewport: $('envViewport'),
@@ -329,6 +350,7 @@ const els = {
   refreshHistoryBtnLabel: $('refreshHistoryBtnLabel'),
   histResetFiltersBtn: $('histResetFiltersBtn'),
   histBugSearchInput: $('histBugSearchInput'),
+  clearHistBugSearchBtn: $('clearHistBugSearchBtn'),
   histBugSearchBtn: $('histBugSearchBtn'),
   histRelatedTicketInput: $('histRelatedTicketInput'),
   clearHistRelatedTicketBtn: $('clearHistRelatedTicketBtn'),
@@ -389,6 +411,9 @@ const els = {
   cfgProjDefTerminal: $('cfgProjDefTerminal'),
   cfgProjDefEnv: $('cfgProjDefEnv'),
   cfgProjDefReproRate: $('cfgProjDefReproRate'),
+  cfgProjDefGuidelines: $('cfgProjDefGuidelines'),
+  cfgProjDefGuidelinesMigrationBtn: $('cfgProjDefGuidelinesMigrationBtn'),
+  cfgProjDefGuidelinesClearBtn: $('cfgProjDefGuidelinesClearBtn'),
   saveProjDefBtn: $('saveProjDefBtn'),
   clearProjDefBtn: $('clearProjDefBtn'),
 
@@ -419,6 +444,12 @@ const els = {
   transitionFieldsContainer: $('transitionFieldsContainer'),
   transitionCommentWrap: $('transitionCommentWrap'),
   transitionCommentInput: $('transitionCommentInput'),
+  transitionAttachmentsWrap: $('transitionAttachmentsWrap'),
+  transitionAttachmentCountBadge: $('transitionAttachmentCountBadge'),
+  transitionCaptureScreenshotBtn: $('transitionCaptureScreenshotBtn'),
+  transitionUploadFileBtn: $('transitionUploadFileBtn'),
+  transitionFileInput: $('transitionFileInput'),
+  transitionAttachmentGrid: $('transitionAttachmentGrid'),
   cancelTransitionBtn: $('cancelTransitionBtn'),
   submitTransitionBtn: $('submitTransitionBtn'),
 
@@ -532,6 +563,7 @@ function switchTab(tabName) {
       renderRequiredFields();
     }
     applyProjectDefaultAssignee(primaryReq, false);
+    syncBugGuidelinesFromDefaults(primaryReq, false);
     applyConfiguredRecentWorkItems(false);
   }
 }
@@ -647,6 +679,8 @@ function applyLanguageUI(pref = state.config.language || 'auto', rerenderDynamic
   renderHistory();
   renderConfiguredRecentWorkChips();
   renderProjectDefaultsSection();
+  renderBugGuidelinesBanner();
+  renderDiagnosticGroups();
 
   if (state.allCreateFields.length > 0) {
     const primaryReq = state.primaryReqKey ? state.linkedReqDetailsMap[state.primaryReqKey] : null;
@@ -741,23 +775,213 @@ async function loadStorage() {
       }
       if (t.accountInfo !== undefined && t.accountInfo !== '') els.tplAccountInput.value = t.accountInfo;
       if (t.tenantInfo !== undefined && t.tenantInfo !== '') els.tplTenantInput.value = t.tenantInfo;
+      if (t.businessData) els.tplBusinessDataInput.value = t.businessData;
       if (t.moduleScenario) els.tplModuleInput.value = t.moduleScenario;
       if (t.affectedPageUrl) els.tplPageUrlInput.value = t.affectedPageUrl;
       if (t.stepsToReproduce) els.tplStepsInput.value = t.stepsToReproduce;
       if (t.actualResult) els.tplActualInput.value = t.actualResult;
       if (t.expectedResult) els.tplExpectedInput.value = t.expectedResult;
-      if (t.traceId) els.tplTraceIdInput.value = t.traceId;
-      if (t.apiCurl) els.tplApiCurlInput.value = t.apiCurl;
+      if (Array.isArray(t.diagnosticGroups) && t.diagnosticGroups.length > 0) {
+        state.diagnosticGroups = t.diagnosticGroups.map((g) =>
+          createDiagnosticGroup({
+            apiName: g.apiName || '',
+            traceId: g.traceId || '',
+            apiCurl: g.apiCurl || '',
+            sourceNetId: ''
+          })
+        );
+      } else if (t.traceId || t.apiCurl) {
+        state.diagnosticGroups = [
+          createDiagnosticGroup({
+            apiName: '',
+            traceId: t.traceId || '',
+            apiCurl: t.apiCurl || '',
+            sourceNetId: ''
+          })
+        ];
+      }
       if (t.evidence) els.tplEvidenceInput.value = t.evidence;
     }
   }
+  renderDiagnosticGroups();
+  autoResizeAllTemplateTextareas();
 }
 
 async function saveConfig() {
   await chrome.storage.local.set({ [STORAGE_KEYS.CONFIG]: state.config });
 }
 
+function autoResizeTextarea(el) {
+  if (!el || el.tagName !== 'TEXTAREA') return;
+  const baseH = 31;
+  const maxH = 140;
+  if (!el.value) {
+    el.style.height = `${baseH}px`;
+    el.style.overflowY = 'hidden';
+    return;
+  }
+  el.style.height = `${baseH}px`;
+  const needed = el.scrollHeight + 2;
+  const next = Math.min(Math.max(needed, baseH), maxH);
+  el.style.height = `${next}px`;
+  el.style.overflowY = needed > maxH ? 'auto' : 'hidden';
+}
+
+function autoResizeAllTemplateTextareas() {
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.textarea-autogrow').forEach((el) => autoResizeTextarea(el));
+  });
+}
+
+let diagGroupCounter = 2;
+function createDiagnosticGroup(overrides = {}) {
+  return {
+    id: overrides.id || `diag_${diagGroupCounter++}_${Date.now()}`,
+    apiName: String(overrides.apiName || ''),
+    traceId: String(overrides.traceId || ''),
+    apiCurl: String(overrides.apiCurl || ''),
+    sourceNetId: String(overrides.sourceNetId || '')
+  };
+}
+
+function isDiagnosticGroupEmpty(g) {
+  return !g || (!g.apiName.trim() && !g.traceId.trim() && !g.apiCurl.trim());
+}
+
+function ensureDiagnosticGroupsNonEmpty() {
+  if (!Array.isArray(state.diagnosticGroups) || state.diagnosticGroups.length === 0) {
+    state.diagnosticGroups = [createDiagnosticGroup()];
+  }
+}
+
+function shellSingleQuote(str) {
+  return `'${String(str || '').replace(/'/g, `'\\''`)}'`;
+}
+
+function buildCurlFromNetworkRequest(req) {
+  if (!req) return '';
+  if (req.rawCurl) return String(req.rawCurl).trim();
+  const method = String(req.method || 'GET').toUpperCase();
+  const url = String(req.url || '').trim();
+  if (!url) return '';
+  const parts = [`curl -X ${method} ${shellSingleQuote(url)}`];
+  const body = String(req.requestBody || '').trim();
+  if (body && method !== 'GET' && method !== 'HEAD') {
+    if (body.startsWith('{') || body.startsWith('[')) {
+      parts.push(`-H 'Content-Type: application/json'`);
+    }
+    parts.push(`--data-raw ${shellSingleQuote(body)}`);
+  }
+  return parts.join(' \\\n  ');
+}
+
+function formatDiagApiLabel(req) {
+  const statusTag = req?.status ? `[${req.status}] ` : req?.error ? '[ERR] ' : '';
+  const method = String(req?.method || 'GET').toUpperCase();
+  const shortPath = formatShortApiPath(req?.url || '');
+  return `${statusTag}${method} ${shortPath}`.trim();
+}
+
+function renderDiagnosticGroups() {
+  if (!els.diagGroupsContainer) return;
+  ensureDiagnosticGroupsNonEmpty();
+  const groups = state.diagnosticGroups;
+  const multi = groups.length > 1;
+
+  els.diagGroupsContainer.innerHTML = groups
+    .map((g, idx) => {
+      const syncedBadge = g.sourceNetId
+        ? `<span class="trace-sync-badge">${escapeHtml(t('traceAutoSyncedBadge'))}</span>`
+        : '';
+      const removeTitle = multi ? t('diagGroupRemoveTitle') : t('diagGroupClearTitle');
+      return `
+        <div class="diag-group-card${g.sourceNetId ? ' is-synced' : ''}" data-diag-group-id="${escapeHtml(g.id)}">
+          <div class="diag-group-head">
+            <span class="diag-group-index">#${idx + 1}</span>
+            <input
+              type="text"
+              class="input diag-group-api-input"
+              data-diag-field="apiName"
+              value="${escapeHtml(g.apiName)}"
+              placeholder="${escapeHtml(t('diagGroupApiPlaceholder'))}"
+              autocomplete="off"
+            />
+            ${syncedBadge}
+            <button type="button" class="diag-group-remove-btn" data-diag-remove="${escapeHtml(g.id)}" title="${escapeHtml(removeTitle)}">✕</button>
+          </div>
+          <div class="form-field">
+            <label class="label"><span class="tpl-emoji" aria-hidden="true">🔍</span>Trace ID <span class="tpl-cn-hint">链路追踪 ID</span><span class="tpl-tag tpl-tag--opt">If available</span></label>
+            <textarea
+              class="textarea textarea-autogrow"
+              rows="1"
+              data-diag-field="traceId"
+              placeholder="${escapeHtml(t('tplTraceIdPlaceholder'))}"
+            >${escapeHtml(g.traceId)}</textarea>
+          </div>
+          <div class="form-field">
+            <label class="label"><span class="tpl-emoji" aria-hidden="true">⚡</span>API cURL <span class="tpl-cn-hint">接口 cURL</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
+            <textarea
+              class="textarea textarea-xs"
+              rows="2"
+              data-diag-field="apiCurl"
+              placeholder="${escapeHtml(t('tplApiCurlPlaceholder'))}"
+            >${escapeHtml(g.apiCurl)}</textarea>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  els.diagGroupsContainer.querySelectorAll('.textarea-autogrow').forEach((el) => autoResizeTextarea(el));
+}
+
+function syncDiagnosticsFromSelectedNetwork(force = false) {
+  const selected = els.includeNetworkCheck?.checked ? getSelectedNetworkForSubmit() : [];
+  const manualGroups = (state.diagnosticGroups || []).filter(
+    (g) => !g.sourceNetId && !isDiagnosticGroupEmpty(g)
+  );
+  const syncedGroups = selected.map((req) =>
+    createDiagnosticGroup({
+      apiName: formatDiagApiLabel(req),
+      traceId: String(req.traceId || '').trim(),
+      apiCurl: buildCurlFromNetworkRequest(req),
+      sourceNetId: req.id
+    })
+  );
+
+  if (syncedGroups.length > 0) {
+    state.diagnosticGroups = [...syncedGroups, ...manualGroups];
+  } else if (manualGroups.length > 0) {
+    state.diagnosticGroups = manualGroups;
+  } else {
+    state.diagnosticGroups = [createDiagnosticGroup()];
+  }
+
+  renderDiagnosticGroups();
+  if (force) scheduleSaveDraft();
+  return syncedGroups.length;
+}
+
+function setDiagnosticsTab(tabName) {
+  const next = tabName === 'console' ? 'console' : 'network';
+  document.querySelectorAll('.diag-tab[data-diag-tab]').forEach((tab) => {
+    const active = tab.dataset.diagTab === next;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  els.diagPanelNetwork?.classList.toggle('is-active', next === 'network');
+  els.diagPanelConsole?.classList.toggle('is-active', next === 'console');
+}
+
 function readBugTemplateFromForm() {
+  const diagnosticGroups = (state.diagnosticGroups || [])
+    .map((g) => ({
+      apiName: String(g.apiName || '').trim(),
+      traceId: String(g.traceId || '').trim(),
+      apiCurl: String(g.apiCurl || '').trim()
+    }))
+    .filter((g) => g.apiName || g.traceId || g.apiCurl);
+  const firstGroup = diagnosticGroups[0] || { traceId: '', apiCurl: '' };
   return {
     platform: getActiveTemplatePlatform(),
     osBrowser: els.tplOsBrowserInput.value.trim(),
@@ -766,13 +990,15 @@ function readBugTemplateFromForm() {
     browserWebView: els.tplBrowserWebViewInput.value.trim(),
     accountInfo: els.tplAccountInput.value.trim(),
     tenantInfo: els.tplTenantInput.value.trim(),
+    businessData: els.tplBusinessDataInput.value.trim(),
     moduleScenario: els.tplModuleInput.value.trim(),
     affectedPageUrl: els.tplPageUrlInput.value.trim(),
     stepsToReproduce: els.tplStepsInput.value,
     actualResult: els.tplActualInput.value.trim(),
     expectedResult: els.tplExpectedInput.value.trim(),
-    traceId: els.tplTraceIdInput.value.trim(),
-    apiCurl: els.tplApiCurlInput.value.trim(),
+    diagnosticGroups,
+    traceId: diagnosticGroups.length === 1 && !firstGroup.apiName ? firstGroup.traceId : '',
+    apiCurl: diagnosticGroups.length === 1 && !firstGroup.apiName ? firstGroup.apiCurl : '',
     evidence: els.tplEvidenceInput.value.trim()
   };
 }
@@ -790,9 +1016,13 @@ function setDescriptionMode(mode, shouldSave = true) {
   state.descriptionMode = next;
   els.templateDescWrap.classList.toggle('hidden', next !== 'template');
   els.rawDescWrap.classList.toggle('hidden', next !== 'raw');
+  els.pageEnvCard?.classList.toggle('hidden', next !== 'raw');
   document.querySelectorAll('.mode-pill[data-desc-mode]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.descMode === next);
   });
+  if (next === 'template') {
+    autoResizeAllTemplateTextareas();
+  }
   if (shouldSave) scheduleSaveDraft();
 }
 
@@ -1392,6 +1622,7 @@ function syncNetworkSelectionFromText(rawText) {
 function renderSelectedNetworkChips() {
   const selected = getSelectedNetworkForSubmit();
   els.networkSelectedBadge.textContent = String(selected.length);
+  syncDiagnosticsFromSelectedNetwork(false);
 
   if (selected.length === 0) {
     els.selectedNetworkChips.innerHTML = '';
@@ -2045,6 +2276,7 @@ function formatProjectDefaultSummary(def) {
   if (def.clientTerminal) parts.push(t('projDefMetaTerminal', { v: def.clientTerminal }));
   if (def.env) parts.push(t('projDefMetaEnv', { v: def.env }));
   if (def.reproRate) parts.push(t('projDefMetaRepro', { v: def.reproRate }));
+  if (def.bugHandlingGuidelines) parts.push(t('projDefMetaGuidelines'));
   return parts.join(' · ');
 }
 
@@ -2091,8 +2323,71 @@ function getEffectiveProjectDefault(reqIssue = null) {
     countries: pick('countries'),
     clientTerminal: pick('clientTerminal'),
     env: pick('env'),
-    reproRate: pick('reproRate')
+    reproRate: pick('reproRate'),
+    bugHandlingGuidelines: pick('bugHandlingGuidelines')
   };
+}
+
+function renderBugGuidelinesBanner() {
+  if (!els.bugGuidelinesBanner || !els.includeGuidelinesCheck || !els.bugGuidelinesInput) return;
+  const currentText = els.bugGuidelinesInput.value.trim();
+  const hasAny = Boolean(state.guidelinesDefaultText || currentText);
+  els.bugGuidelinesBanner.classList.toggle('hidden', !hasAny);
+  if (!hasAny) return;
+
+  const checked = Boolean(els.includeGuidelinesCheck.checked);
+  els.bugGuidelinesBanner.classList.toggle('is-disabled', !checked);
+
+  if (els.bugGuidelinesSourceBadge) {
+    if (state.guidelinesSourceScope) {
+      els.bugGuidelinesSourceBadge.textContent = formatDefaultSourceTag(state.guidelinesSourceScope);
+      els.bugGuidelinesSourceBadge.classList.remove('hidden');
+    } else {
+      els.bugGuidelinesSourceBadge.classList.add('hidden');
+    }
+  }
+
+  if (els.toggleGuidelinesEditorBtn) {
+    els.toggleGuidelinesEditorBtn.textContent = state.guidelinesEditorOpen
+      ? t('guidelinesHideBtn')
+      : t('guidelinesEditBtn');
+  }
+  if (els.bugGuidelinesEditorWrap) {
+    els.bugGuidelinesEditorWrap.classList.toggle('hidden', !state.guidelinesEditorOpen);
+  }
+  if (els.bugGuidelinesPreview) {
+    els.bugGuidelinesPreview.classList.toggle('hidden', state.guidelinesEditorOpen);
+    if (!checked) {
+      els.bugGuidelinesPreview.textContent = t('guidelinesDisabledPreview');
+    } else {
+      els.bugGuidelinesPreview.textContent = currentText || state.guidelinesDefaultText;
+    }
+  }
+  if (els.resetGuidelinesBtn) {
+    const isDirty =
+      Boolean(state.guidelinesDefaultText) &&
+      (currentText !== state.guidelinesDefaultText || !checked);
+    els.resetGuidelinesBtn.classList.toggle('hidden', !isDirty);
+  }
+}
+
+function syncBugGuidelinesFromDefaults(reqIssue = null, force = false) {
+  if (!els.bugGuidelinesInput || !els.includeGuidelinesCheck) return;
+  const eff = getEffectiveProjectDefault(reqIssue);
+  const defaultText = String(eff?.bugHandlingGuidelines?.value || '').trim();
+  const scope = eff?.bugHandlingGuidelines?.scope || '';
+  state.guidelinesDefaultText = defaultText;
+  state.guidelinesSourceScope = scope;
+
+  if (force || !state.guidelinesManualEdited) {
+    els.bugGuidelinesInput.value = defaultText;
+    els.includeGuidelinesCheck.checked = Boolean(defaultText);
+    if (force) {
+      state.guidelinesManualEdited = false;
+      state.guidelinesEditorOpen = false;
+    }
+  }
+  renderBugGuidelinesBanner();
 }
 
 function applyProjectDefaultAssignee(reqIssue = null, force = false) {
@@ -2135,13 +2430,15 @@ async function saveCurrentFormAsProjectDefault() {
   const envField = getEnvFieldMeta();
   const reproField = state.allCreateFields.find(isReproRateField);
 
+  const existingDef = (state.config.projectDefaults && state.config.projectDefaults[targetKey]) || {};
   const entry = {
     assignee: state.selectedAssignee ? { ...state.selectedAssignee } : null,
     versions: getDynamicFieldDisplayLabels(verField).join(', '),
     countries: getDynamicFieldDisplayLabels(countryField).join(', '),
     clientTerminal: getDynamicFieldDisplayLabels(termField)[0] || '',
     env: getDynamicFieldDisplayLabels(envField)[0] || '',
-    reproRate: getDynamicFieldDisplayLabels(reproField)[0] || ''
+    reproRate: getDynamicFieldDisplayLabels(reproField)[0] || '',
+    bugHandlingGuidelines: String(existingDef.bugHandlingGuidelines || '').trim()
   };
 
   if (!state.config.projectDefaults || typeof state.config.projectDefaults !== 'object') {
@@ -2442,6 +2739,7 @@ async function loadCreateFields(projectKey, issueTypeId) {
   const primaryReq = state.primaryReqKey ? state.linkedReqDetailsMap[state.primaryReqKey] : null;
   populateDynamicFieldValues(primaryReq);
   applyProjectDefaultAssignee(primaryReq, false);
+  syncBugGuidelinesFromDefaults(primaryReq, false);
   renderRequiredFields();
   renderCountryQuickChips();
   renderConfiguredRecentWorkChips();
@@ -2557,7 +2855,7 @@ function renderGroupedVersionOptions(field, selectedSet, query = '') {
 }
 
 function renderSingleDynamicField(field, learnedSet, options = {}) {
-  const { compact = false, deferEnvAlert = false } = options;
+  const { compact = false, deferEnvAlert = false, hideFieldId = false } = options;
   const fid = escapeHtml(field.fieldId);
   const val = state.dynamicFieldValues[field.fieldId];
   const isStrictReq = field.required || learnedSet.has(field.fieldId);
@@ -2595,31 +2893,29 @@ function renderSingleDynamicField(field, learnedSet, options = {}) {
   } else if (field.schemaType === 'array' && field.allowedValues.length > 0) {
     const selectedSet = new Set(Array.isArray(val) ? val : []);
     const groupedVersions = isGroupedVersionField(field);
-    const isCollapsible = selectedSet.size > 0;
-    const showSearch = groupedVersions || isCollapsible || field.allowedValues.length > 6;
-    const searchPlaceholder = groupedVersions
-      ? isCollapsible
-        ? t('clickSelectVersions', { n: field.allowedValues.length })
-        : t('searchFieldTotal', { name: field.name, n: field.allowedValues.length })
-      : isCollapsible
-        ? t('clickEditFilterField', { name: field.name })
-        : t('filterFieldTotal', { name: field.name, n: field.allowedValues.length });
+    const emptyPlaceholder = groupedVersions
+      ? t('clickSelectVersions', { n: field.allowedValues.length })
+      : t('filterFieldTotal', { name: field.name, n: field.allowedValues.length });
+    const searchPlaceholder = selectedSet.size > 0 ? '' : emptyPlaceholder;
     const listInnerHtml = groupedVersions
       ? renderGroupedVersionOptions(field, selectedSet, '')
       : field.allowedValues
           .map((opt) => renderVersionOptionItem(fid, opt, selectedSet))
           .join('');
     controlHtml = `
-      <div class="chip-list" data-dyn-chips="${fid}">${renderMultiSelectedChips(field)}</div>
-      <div class="multi-picker ${isCollapsible ? 'is-collapsible' : ''}" data-dyn-multi="${fid}">
-        ${
-          showSearch
-            ? `<div class="multi-picker-input-wrap">
-                <input type="text" class="multi-picker-search" data-dyn-search="${fid}" placeholder="${escapeHtml(searchPlaceholder)}" autocomplete="off" />
-                ${isCollapsible ? '<span class="multi-picker-caret" aria-hidden="true">▾</span>' : ''}
-              </div>`
-            : ''
-        }
+      <div class="multi-picker is-collapsible multi-picker--inline" data-dyn-multi="${fid}">
+        <div class="multi-picker-inline-box" data-dyn-inline-box="${fid}">
+          <span class="multi-picker-inline-chips" data-dyn-chips="${fid}">${renderMultiSelectedChips(field)}</span>
+          <input
+            type="text"
+            class="multi-picker-inline-input"
+            data-dyn-search="${fid}"
+            data-dyn-empty-placeholder="${escapeHtml(emptyPlaceholder)}"
+            placeholder="${escapeHtml(searchPlaceholder)}"
+            autocomplete="off"
+          />
+          <span class="multi-picker-caret" aria-hidden="true">▾</span>
+        </div>
         <div class="multi-picker-list" data-dyn-list="${fid}">
           ${listInnerHtml}
         </div>
@@ -2664,7 +2960,7 @@ function renderSingleDynamicField(field, learnedSet, options = {}) {
       <div class="label-row dyn-label-row">
         <label class="label" title="${fid}">
           ${escapeHtml(field.name)}${isStrictReq ? ' <span class="req">*</span>' : ''}
-          ${compact ? '' : `<span class="field-id-hint">${fid}</span>`}
+          ${compact || hideFieldId ? '' : `<span class="field-id-hint">${fid}</span>`}
           ${sourceReqKey ? `<span class="field-source-tag" data-dyn-source="${fid}">${escapeHtml(sourceReqKey)}</span>` : ''}
         </label>
         ${nowActionHtml}
@@ -2746,7 +3042,7 @@ function renderRequiredFields() {
     const colsClass = group1Fields.length > 1 ? 'dyn-group-row--2' : 'dyn-group-row--1';
     sections.push(
       `<div class="dyn-group-row ${colsClass}">${group1Fields
-        .map((f) => renderSingleDynamicField(f, learnedSet, { compact: false }))
+        .map((f) => renderSingleDynamicField(f, learnedSet, { compact: false, hideFieldId: true }))
         .join('')}</div>`
     );
   }
@@ -3023,6 +3319,9 @@ async function syncFromLinkedRequirement(reqKey) {
     }
   }
 
+  // 3. Sync Bug Handling Guidelines from Ticket/Project defaults
+  syncBugGuidelinesFromDefaults(issue, false);
+
   if (hints.length > 0) {
     showToast(t('toastAutoFilledFromReq', { key: reqKey, hints: hints.join(', ') }), 'success', 3200);
   }
@@ -3050,6 +3349,7 @@ function addLinkedRequirement(item) {
     renderRequiredFields();
   }
   applyProjectDefaultAssignee(null, true);
+  syncBugGuidelinesFromDefaults(null, true);
   syncFromLinkedRequirement(key);
 }
 
@@ -3066,6 +3366,7 @@ function removeLinkedRequirement(key) {
       renderRequiredFields();
     }
     applyProjectDefaultAssignee(nextIssue, true);
+    syncBugGuidelinesFromDefaults(nextIssue, true);
     renderReqDevSuggestions();
     updateEnvMismatchAlert();
   }
@@ -3293,6 +3594,7 @@ async function setDefaultRecentWorkTicket(key) {
     renderRequiredFields();
   }
   applyProjectDefaultAssignee(state.linkedReqDetailsMap[chosenKey] || null, true);
+  syncBugGuidelinesFromDefaults(state.linkedReqDetailsMap[chosenKey] || null, true);
   if (state.config.baseUrl) {
     await syncFromLinkedRequirement(chosenKey);
   }
@@ -3656,7 +3958,7 @@ function clearAllAttachments() {
   renderAttachments();
 }
 
-function addAttachmentFromFile(file, customName = '') {
+function createAttachmentEntry(file, customName = '') {
   if (!file) return null;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const mimeType = file.type || 'application/octet-stream';
@@ -3670,7 +3972,7 @@ function addAttachmentFromFile(file, customName = '') {
   const { isImage, isVideo } = detectAttachmentKind(name, mimeType);
   const previewUrl = isImage || isVideo ? URL.createObjectURL(file) : '';
 
-  const entry = {
+  return {
     id: `att_${attCounter++}_${Date.now()}`,
     name,
     mimeType,
@@ -3681,9 +3983,87 @@ function addAttachmentFromFile(file, customName = '') {
     isImage,
     isVideo
   };
+}
+
+function addAttachmentFromFile(file, customName = '') {
+  const entry = createAttachmentEntry(file, customName);
+  if (!entry) return null;
   state.attachments.push(entry);
   renderAttachments();
   return entry;
+}
+
+function splitFilenameExt(filename = '') {
+  const str = String(filename || '').trim();
+  const lastDot = str.lastIndexOf('.');
+  if (lastDot > 0 && lastDot < str.length - 1 && str.length - lastDot <= 10) {
+    return { stem: str.slice(0, lastDot), ext: str.slice(lastDot) };
+  }
+  return { stem: str, ext: '' };
+}
+
+function sanitizeAttachmentStem(raw = '') {
+  return String(raw || '')
+    .replace(/[\\/:*?"<>|\r\n]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function startInlineAttachmentRename(attId, nameRowEl) {
+  const att = state.attachments.find((a) => a.id === attId);
+  if (!att || !nameRowEl) return;
+  const { stem, ext } = splitFilenameExt(att.name);
+  const wrap = document.createElement('div');
+  wrap.className = 'att-name-edit-wrap';
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'att-name-input';
+  input.value = stem;
+  input.placeholder = t('attRenamePlaceholder');
+  wrap.appendChild(input);
+
+  if (ext) {
+    const extSpan = document.createElement('span');
+    extSpan.className = 'att-name-ext';
+    extSpan.textContent = ext;
+    wrap.appendChild(extSpan);
+  }
+
+  nameRowEl.replaceWith(wrap);
+  input.focus();
+  input.select();
+
+  let done = false;
+  const finish = (commit) => {
+    if (done) return;
+    done = true;
+    if (commit) {
+      let cleaned = sanitizeAttachmentStem(input.value);
+      if (cleaned) {
+        if (ext && cleaned.toLowerCase().endsWith(ext.toLowerCase())) {
+          cleaned = cleaned.slice(0, -ext.length).trim();
+        }
+        const nextName = cleaned ? `${cleaned}${ext}` : att.name;
+        if (nextName !== att.name) {
+          att.name = nextName;
+          showToast(t('toastAttRenamed', { name: nextName }), 'success', 2000);
+        }
+      }
+    }
+    renderAttachments();
+  };
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finish(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      finish(false);
+    }
+  });
+  input.addEventListener('blur', () => finish(true));
 }
 
 function renderAttachments() {
@@ -3720,7 +4100,10 @@ function renderAttachments() {
             ${sizeStr ? `<span class="att-size">${escapeHtml(sizeStr)}</span>` : ''}
           </div>
           <div class="att-foot">
-            <div class="att-name" title="${escapeHtml(att.uploadError ? `${att.name} — ${att.uploadError}` : att.name)}">${escapeHtml(att.name)}</div>
+            <div class="att-name-row" data-att-rename="${escapeHtml(att.id)}" title="${escapeHtml(att.uploadError ? `${att.name} — ${att.uploadError}` : `${att.name} (${t('attRenameTitle')})`)}">
+              <span class="att-name">${escapeHtml(att.name)}</span>
+              <span class="att-name-edit-icon" aria-hidden="true">✎</span>
+            </div>
             <div class="att-btns">
               ${actionBtnHtml}
               ${retryBtnHtml}
@@ -3753,6 +4136,244 @@ async function captureCurrentTabScreenshot() {
   const blob = dataUrlToBlob(res.dataUrl, 'image/png');
   addAttachmentFromFile(blob, `screenshot-${stamp}.png`);
   showToast(t('toastScreenshotCaptured'), 'success');
+}
+
+// ==================== Built-in Screen Recording ====================
+const screenRec = {
+  active: false,
+  stream: null,
+  recorder: null,
+  chunks: [],
+  bytes: 0,
+  startedAt: 0,
+  timer: null,
+  mimeType: '',
+  ext: 'webm'
+};
+
+function pickSupportedVideoMimeType() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const candidates = [
+    { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
+    { mimeType: 'video/mp4;codecs=avc1', ext: 'mp4' },
+    { mimeType: 'video/mp4', ext: 'mp4' },
+    { mimeType: 'video/webm;codecs=vp9', ext: 'webm' },
+    { mimeType: 'video/webm;codecs=vp8', ext: 'webm' },
+    { mimeType: 'video/webm', ext: 'webm' }
+  ];
+  for (const item of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(item.mimeType)) return item;
+    } catch {
+      // Try next codec
+    }
+  }
+  return { mimeType: '', ext: 'webm' };
+}
+
+function formatRecordingDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const secs = String(totalSec % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
+function updateRecordButtonUI() {
+  if (!els.recordScreenBtn) return;
+  if (!screenRec.active) {
+    els.recordScreenBtn.classList.remove('is-recording');
+    els.recordScreenBtn.textContent = t('recordScreenBtn');
+    els.recordScreenMonitorBtn?.classList.remove('hidden');
+    return;
+  }
+  const time = formatRecordingDuration(Date.now() - screenRec.startedAt);
+  const size = formatFileSize(screenRec.bytes) || '0 B';
+  els.recordScreenBtn.classList.add('is-recording');
+  els.recordScreenBtn.textContent = t('stopRecordingBtn', { time, size });
+  els.recordScreenMonitorBtn?.classList.add('hidden');
+}
+
+function cleanupScreenRecorderState() {
+  clearInterval(screenRec.timer);
+  screenRec.timer = null;
+  if (screenRec.stream) {
+    screenRec.stream.getTracks().forEach((tr) => {
+      try {
+        tr.stop();
+      } catch {
+        // Ignore
+      }
+    });
+  }
+  screenRec.active = false;
+  screenRec.stream = null;
+  screenRec.recorder = null;
+  screenRec.chunks = [];
+  screenRec.bytes = 0;
+  screenRec.startedAt = 0;
+  updateRecordButtonUI();
+}
+
+function stopScreenRecording() {
+  if (!screenRec.active) return;
+  if (screenRec.recorder && screenRec.recorder.state !== 'inactive') {
+    try {
+      screenRec.recorder.stop();
+    } catch {
+      cleanupScreenRecorderState();
+    }
+  } else {
+    cleanupScreenRecorderState();
+  }
+}
+
+async function acquireDisplayMediaStream(preferSurface = 'monitor') {
+  return navigator.mediaDevices.getDisplayMedia({
+    video: {
+      displaySurface: preferSurface,
+      frameRate: { ideal: 24, max: 30 }
+    },
+    audio: false
+  });
+}
+
+async function acquireCurrentTabStream() {
+  const tab = await getActiveTab();
+  if (!tab?.id) throw new Error('No active tab');
+  const res = await sendRuntimeMessage({
+    type: 'GET_TAB_CAPTURE_STREAM_ID',
+    tabId: tab.id
+  });
+  if (!res?.ok || !res.streamId) {
+    throw new Error(res?.error || 'tabCapture failed');
+  }
+  return navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: {
+      mandatory: {
+        chromeMediaSource: 'tab',
+        chromeMediaSourceId: res.streamId,
+        maxFrameRate: 30
+      }
+    }
+  });
+}
+
+async function startScreenRecording(mode = 'tab') {
+  if (screenRec.active) {
+    stopScreenRecording();
+    return;
+  }
+  if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
+    showToast(t('toastRecordingUnsupported'), 'error');
+    return;
+  }
+
+  let stream;
+  if (mode === 'tab') {
+    try {
+      stream = await acquireCurrentTabStream();
+    } catch {
+      // Fallback gracefully to Entire Screen picker if Chrome activeTab isn't invoked on a newly switched tab
+      try {
+        showToast(t('toastRecordingTabFallback'), 'info', 2600);
+        stream = await acquireDisplayMediaStream('monitor');
+      } catch (err) {
+        if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
+          showToast(t('toastRecordingCancelled'), 'info', 2000);
+        } else {
+          showToast(t('toastRecordingFailed', { err: err?.message || String(err) }), 'error', 3600);
+        }
+        return;
+      }
+    }
+  } else {
+    try {
+      stream = await acquireDisplayMediaStream('monitor');
+    } catch (err) {
+      if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
+        showToast(t('toastRecordingCancelled'), 'info', 2000);
+      } else {
+        showToast(t('toastRecordingFailed', { err: err?.message || String(err) }), 'error', 3600);
+      }
+      return;
+    }
+  }
+
+  const picked = pickSupportedVideoMimeType() || { mimeType: '', ext: 'webm' };
+  const options = { videoBitsPerSecond: 1800000 };
+  if (picked.mimeType) options.mimeType = picked.mimeType;
+
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream, options);
+  } catch {
+    try {
+      recorder = new MediaRecorder(stream);
+    } catch (err) {
+      stream.getTracks().forEach((tr) => tr.stop());
+      showToast(t('toastRecordingFailed', { err: err?.message || String(err) }), 'error', 3600);
+      return;
+    }
+  }
+
+  screenRec.active = true;
+  screenRec.stream = stream;
+  screenRec.recorder = recorder;
+  screenRec.chunks = [];
+  screenRec.bytes = 0;
+  screenRec.startedAt = Date.now();
+  screenRec.mimeType = recorder.mimeType || picked.mimeType || 'video/webm';
+  screenRec.ext = screenRec.mimeType.includes('mp4') ? 'mp4' : 'webm';
+
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) {
+      screenRec.chunks.push(ev.data);
+      screenRec.bytes += ev.data.size;
+      updateRecordButtonUI();
+    }
+  };
+
+  recorder.onstop = () => {
+    const chunks = screenRec.chunks.slice();
+    const mimeType = screenRec.mimeType || 'video/webm';
+    const ext = screenRec.ext || 'webm';
+    cleanupScreenRecorderState();
+
+    if (chunks.length === 0) return;
+    const blob = new Blob(chunks, { type: mimeType });
+    if (blob.size === 0) return;
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const file = new File([blob], `recording-${stamp}.${ext}`, { type: mimeType });
+    addAttachmentFromFile(file, file.name);
+    showToast(t('toastRecordingSaved', { name: file.name, size: formatFileSize(file.size) }), 'success', 3200);
+  };
+
+  recorder.onerror = (ev) => {
+    const msg = ev?.error?.message || 'Recorder error';
+    cleanupScreenRecorderState();
+    showToast(t('toastRecordingFailed', { err: msg }), 'error', 3600);
+  };
+
+  const videoTrack = stream.getVideoTracks()[0];
+  if (videoTrack) {
+    videoTrack.addEventListener('ended', () => {
+      if (screenRec.active) stopScreenRecording();
+    });
+  }
+
+  try {
+    recorder.start(1000);
+  } catch (err) {
+    cleanupScreenRecorderState();
+    showToast(t('toastRecordingFailed', { err: err?.message || String(err) }), 'error', 3600);
+    return;
+  }
+
+  updateRecordButtonUI();
+  screenRec.timer = setInterval(updateRecordButtonUI, 500);
+  showToast(t('toastRecordingStarted'), 'info', 3000);
 }
 
 function openVideoPreview(attId) {
@@ -3917,6 +4538,10 @@ async function submitBug() {
     descriptionMode: state.descriptionMode,
     bugTemplate: state.descriptionMode === 'template' ? bugTemplate : null,
     description: els.descriptionInput.value,
+    bugHandlingGuidelines:
+      els.includeGuidelinesCheck?.checked && els.bugGuidelinesInput?.value.trim()
+        ? els.bugGuidelinesInput.value.trim()
+        : '',
     attachmentNames,
     assignee: state.selectedAssignee,
     labels,
@@ -4087,14 +4712,16 @@ async function submitBug() {
   // Reset core inputs for next bug while keeping project, account/tenant memory & recent context
   els.summaryInput.value = '';
   els.descriptionInput.value = '';
+  els.tplBusinessDataInput.value = '';
   els.tplModuleInput.value = '';
   els.tplPageUrlInput.value = '';
   els.tplStepsInput.value = '';
   els.tplActualInput.value = '';
   els.tplExpectedInput.value = '';
-  els.tplTraceIdInput.value = '';
-  els.tplApiCurlInput.value = '';
+  state.diagnosticGroups = [createDiagnosticGroup()];
   els.tplEvidenceInput.value = '';
+  renderDiagnosticGroups();
+  autoResizeAllTemplateTextareas();
   state.dynamicManualEdited.clear();
   state.selectedSuccessNetIds.clear();
   state.manualNetwork = [];
@@ -4138,7 +4765,12 @@ function parseTemplateFromJiraDescription(rawDesc) {
 
   // Strip diagnostic sections (Console Logs / Network Data) so they are never cloned
   const diagIdx = text.search(/\n?h[23]\.\s*(?:控制台信息|接口数据|Console Logs|Network Requests)/i);
-  const body = (diagIdx >= 0 ? text.slice(0, diagIdx) : text).trim();
+  let body = (diagIdx >= 0 ? text.slice(0, diagIdx) : text).trim();
+  // Strip prepended Bug Handling Guidelines section/panel so cloned bugs stay clean
+  body = body
+    .replace(/^\{panel:title=[^}]*Bug Handling Guidelines[^}]*\}\s*[\s\S]*?\{panel\}\s*/i, '')
+    .replace(/^(?:h[23]\.\s*)?(?:0\.\s*)?Bug Handling Guidelines[^\n]*\n[\s\S]*?(?:\n-{3,}\s*|\n(?=h[23]\.\s*(?:1\.\s*Environment|Bug\s*描述)|1\.\s*Environment))/i, '')
+    .trim();
 
   const isTemplate =
     /OS\s*&\s*Browser\s*Version/i.test(body) ||
@@ -4160,6 +4792,7 @@ function parseTemplateFromJiraDescription(rawDesc) {
     { key: 'browserWebView', re: new RegExp(`^Browser\\s*/\\s*WebView\\s*&\\s*Version${labelTail}`, 'i') },
     { key: 'accountInfo', re: new RegExp(`^Account\\s*Information${labelTail}`, 'i') },
     { key: 'tenantInfo', re: new RegExp(`^Tenant\\s*Information${labelTail}`, 'i') },
+    { key: 'businessData', re: new RegExp(`^Business\\s*Data(?:\\s*/\\s*Reference\\s*IDs)?${labelTail}`, 'i') },
     { key: 'moduleScenario', re: new RegExp(`^Module\\s*or\\s*Business\\s*Scenario${labelTail}`, 'i') },
     { key: 'affectedPageUrl', re: new RegExp(`^(?:Affected\\s*)?Page\\s*URL${labelTail}`, 'i') },
     { key: 'stepsToReproduce', re: new RegExp(`^Steps\\s*to\\s*Reproduce${labelTail}`, 'i') },
@@ -4177,6 +4810,7 @@ function parseTemplateFromJiraDescription(rawDesc) {
     browserWebView: '',
     accountInfo: '',
     tenantInfo: '',
+    businessData: '',
     moduleScenario: '',
     affectedPageUrl: '',
     stepsToReproduce: '',
@@ -4459,19 +5093,41 @@ async function cloneBugRecordToForm(record) {
     els.tplBrowserWebViewInput.value = tpl.browserWebView || '';
     els.tplAccountInput.value = tpl.accountInfo || '';
     els.tplTenantInput.value = tpl.tenantInfo || '';
+    els.tplBusinessDataInput.value = tpl.businessData || '';
     els.tplModuleInput.value = tpl.moduleScenario || '';
     els.tplPageUrlInput.value = tpl.affectedPageUrl || '';
     els.tplStepsInput.value = tpl.stepsToReproduce || '';
     els.tplActualInput.value = tpl.actualResult || '';
     els.tplExpectedInput.value = tpl.expectedResult || '';
-    els.tplTraceIdInput.value = tpl.traceId || '';
-    els.tplApiCurlInput.value = tpl.apiCurl || '';
+    if (Array.isArray(tpl.diagnosticGroups) && tpl.diagnosticGroups.length > 0) {
+      state.diagnosticGroups = tpl.diagnosticGroups.map((g) =>
+        createDiagnosticGroup({
+          apiName: g.apiName || '',
+          traceId: g.traceId || '',
+          apiCurl: g.apiCurl || '',
+          sourceNetId: ''
+        })
+      );
+    } else if (tpl.traceId || tpl.apiCurl) {
+      state.diagnosticGroups = [
+        createDiagnosticGroup({
+          apiName: '',
+          traceId: tpl.traceId || '',
+          apiCurl: tpl.apiCurl || '',
+          sourceNetId: ''
+        })
+      ];
+    } else {
+      state.diagnosticGroups = [createDiagnosticGroup()];
+    }
     els.tplEvidenceInput.value = tpl.evidence || '';
     state.templateManualEdited = {
       osBrowser: Boolean(tpl.osBrowser),
       browserWebView: Boolean(tpl.browserWebView)
     };
     syncTemplateFieldsForPlatform();
+    renderDiagnosticGroups();
+    autoResizeAllTemplateTextareas();
   } else {
     els.descriptionInput.value = cloneData.description || '';
     els.includeEnvCheck.checked = Boolean(cloneData.includeEnv);
@@ -4579,6 +5235,12 @@ function syncHistRelatedTicketInputDisplay() {
   const sum = info?.summary || custom?.summary || '';
   els.histRelatedTicketInput.value = sum ? `${key} · ${sum}` : key;
   els.clearHistRelatedTicketBtn?.classList.remove('hidden');
+}
+
+function syncHistBugSearchClearBtn() {
+  if (!els.clearHistBugSearchBtn) return;
+  const hasVal = Boolean(els.histBugSearchInput?.value.trim());
+  els.clearHistBugSearchBtn.classList.toggle('hidden', !hasVal);
 }
 
 function getMergedHistoryBugList() {
@@ -4960,6 +5622,7 @@ function selectHistoryRelatedTicket(ticketKey, summary = '', silentFetch = true)
   state.historyBugQuery = '';
   state.historyExactSearchBugs = [];
   if (els.histBugSearchInput) els.histBugSearchInput.value = '';
+  syncHistBugSearchClearBtn();
 
   // Remember ad-hoc searched ticket at the END without disturbing existing chips' positions
   if (key && !existedBefore) {
@@ -5316,7 +5979,6 @@ function renderHistory() {
     (selectedStatuses.length === 1 && selectedStatuses[0].toLowerCase() === 'resolved');
   const hasAnyFilter = Boolean(
     state.historyBugQuery ||
-      state.historyFilterTicket ||
       !isDefaultReporter ||
       selectedAssignees.length > 0 ||
       !isDefaultStatus ||
@@ -6043,7 +6705,100 @@ async function performTransitionUserSearch(fieldId, query, isSingle = false) {
     .join('');
 }
 
+function clearTransitionAttachments() {
+  const list = Array.isArray(state.transitionModal.attachments) ? state.transitionModal.attachments : [];
+  for (const att of list) {
+    revokeAttachmentUrl(att);
+  }
+  state.transitionModal.attachments = [];
+  if (els.transitionFileInput) {
+    els.transitionFileInput.value = '';
+  }
+  renderTransitionAttachments();
+}
+
+function addTransitionAttachmentFromFile(file, customName = '') {
+  const entry = createAttachmentEntry(file, customName);
+  if (!entry) return null;
+  entry.uploaded = false;
+  if (!Array.isArray(state.transitionModal.attachments)) {
+    state.transitionModal.attachments = [];
+  }
+  state.transitionModal.attachments.push(entry);
+  renderTransitionAttachments();
+  return entry;
+}
+
+function renderTransitionAttachments() {
+  if (!els.transitionAttachmentGrid || !els.transitionAttachmentCountBadge) return;
+  const list = Array.isArray(state.transitionModal.attachments) ? state.transitionModal.attachments : [];
+  els.transitionAttachmentCountBadge.textContent = String(list.length);
+  els.transitionAttachmentGrid.innerHTML = list
+    .map((att) => {
+      const sizeStr = formatFileSize(att.size);
+      let thumbHtml = '<span class="att-file-icon">📄</span>';
+      if (att.isImage) {
+        thumbHtml = `<img class="att-thumb" src="${att.previewUrl}" alt="${escapeHtml(att.name)}" />`;
+      } else if (att.isVideo) {
+        thumbHtml = `
+          <video class="att-thumb att-video" src="${att.previewUrl}" muted playsinline preload="metadata"></video>
+          <span class="att-badge">${escapeHtml(t('attVideoBadge'))}</span>
+        `;
+      }
+
+      const statusBadgeHtml = att.uploadError
+        ? `<span class="att-badge att-badge--error" title="${escapeHtml(att.uploadError)}">${escapeHtml(t('attFailedBadge'))}</span>`
+        : att.uploaded
+          ? `<span class="att-badge att-badge--success">${escapeHtml(t('attUploadedBadge'))}</span>`
+          : '';
+
+      const removeBtnHtml = att.uploaded
+        ? ''
+        : `<button type="button" class="btn-link btn-link--muted" data-tr-att-remove="${escapeHtml(att.id)}">${escapeHtml(t('attRemoveBtn'))}</button>`;
+
+      return `
+        <div class="att-card${att.uploadError ? ' att-card--failed' : ''}">
+          <div class="att-thumb-wrap">
+            ${thumbHtml}
+            ${statusBadgeHtml}
+            ${sizeStr ? `<span class="att-size">${escapeHtml(sizeStr)}</span>` : ''}
+          </div>
+          <div class="att-foot">
+            <div class="att-name" title="${escapeHtml(att.uploadError ? `${att.name} — ${att.uploadError}` : att.name)}">${escapeHtml(att.name)}</div>
+            <div class="att-btns">
+              <span></span>
+              ${removeBtnHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+async function captureTransitionScreenshot() {
+  if (!state.transitionModal.open || state.transitionModal.actionType !== 'close') return;
+  const tab = await getActiveTab();
+  if (els.transitionCaptureScreenshotBtn) els.transitionCaptureScreenshotBtn.disabled = true;
+  const res = await sendRuntimeMessage({
+    type: 'CAPTURE_SCREENSHOT',
+    windowId: tab?.windowId
+  });
+  if (els.transitionCaptureScreenshotBtn) els.transitionCaptureScreenshotBtn.disabled = false;
+
+  if (!res.ok) {
+    showToast(res.error || t('toastScreenshotFailed'), 'error', 3200);
+    return;
+  }
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const blob = dataUrlToBlob(res.dataUrl, 'image/png');
+  addTransitionAttachmentFromFile(blob, `verify-${stamp}.png`);
+  showToast(t('toastScreenshotCaptured'), 'success');
+}
+
 function closeTransitionModal() {
+  clearTransitionAttachments();
   state.transitionModal.open = false;
   state.transitionModal.loading = false;
   state.transitionModal.submitting = false;
@@ -6059,6 +6814,7 @@ async function openTransitionModal(record, actionType = 'close') {
     return;
   }
 
+  clearTransitionAttachments();
   const isClose = actionType === 'close';
   state.transitionModal = {
     open: true,
@@ -6071,7 +6827,8 @@ async function openTransitionModal(record, actionType = 'close') {
     fields: [],
     values: {},
     sources: {},
-    extractedRca: ''
+    extractedRca: '',
+    attachments: []
   };
 
   els.transitionModalTitle.textContent = isClose ? t('transitionModalCloseTitle') : t('transitionModalReopenTitle');
@@ -6087,6 +6844,11 @@ async function openTransitionModal(record, actionType = 'close') {
   els.transitionCommentInput.placeholder = isClose
     ? t('transitionCloseCommentPlaceholder')
     : t('transitionReopenCommentPlaceholder');
+  if (els.transitionAttachmentsWrap) {
+    els.transitionAttachmentsWrap.classList.toggle('hidden', !isClose);
+    els.transitionAttachmentsWrap.classList.remove('is-dragover');
+  }
+  renderTransitionAttachments();
   showTransitionError('');
 
   els.submitTransitionBtn.disabled = true;
@@ -6260,6 +7022,35 @@ async function handleSubmitTransition() {
 
   tm.submitting = true;
   els.submitTransitionBtn.disabled = true;
+
+  // Upload close attachments before transitioning (some Jira workflows lock attachments once Closed)
+  const allAtts = isClose && Array.isArray(tm.attachments) ? tm.attachments : [];
+  const pendingAtts = allAtts.filter((att) => !att.uploaded && att.file);
+  if (pendingAtts.length > 0) {
+    const failedMessages = [];
+    for (let i = 0; i < pendingAtts.length; i++) {
+      const att = pendingAtts[i];
+      els.submitTransitionBtn.textContent = t('uploadingAttBtn', { i: i + 1, total: pendingAtts.length });
+      try {
+        await uploadAttachment(state.config, tm.record.key, att.file, att.name);
+        att.uploaded = true;
+        delete att.uploadError;
+      } catch (err) {
+        const msg = err?.message || 'Upload failed';
+        att.uploadError = msg;
+        failedMessages.push(`${att.name}: ${msg}`);
+      }
+    }
+    renderTransitionAttachments();
+    if (failedMessages.length > 0) {
+      tm.submitting = false;
+      els.submitTransitionBtn.disabled = false;
+      els.submitTransitionBtn.textContent = isClose ? t('histCloseBugBtn') : t('histReopenBugBtn');
+      showTransitionError(t('transitionUploadAttFailed', { details: failedMessages.join('; ') }));
+      return;
+    }
+  }
+
   els.submitTransitionBtn.textContent = isClose ? t('transitionClosingBtn') : t('transitionReopeningBtn');
 
   let res;
@@ -6289,6 +7080,7 @@ async function handleSubmitTransition() {
   }
 
   const issueKey = tm.record.key;
+  const uploadedAttCount = allAtts.filter((att) => att.uploaded).length;
   const nextStatus = tm.transition.to?.name || (isClose ? 'Closed' : 'Open');
   const nextCat = tm.transition.to?.statusCategory || (isClose ? 'done' : 'new');
 
@@ -6297,7 +7089,9 @@ async function handleSubmitTransition() {
   renderHistory();
   showToast(
     isClose
-      ? t('toastBugClosed', { key: issueKey })
+      ? uploadedAttCount > 0
+        ? t('toastBugClosedWithAtts', { key: issueKey, n: uploadedAttCount })
+        : t('toastBugClosed', { key: issueKey })
       : t('toastBugReopened', { key: issueKey }),
     'success',
     3000
@@ -6631,6 +7425,9 @@ function loadProjectDefaultIntoSettingsForm(scopeKey) {
   els.cfgProjDefTerminal.value = String(saved.clientTerminal || '');
   els.cfgProjDefEnv.value = String(saved.env || pinnedMatch?.defaultEnv || '');
   els.cfgProjDefReproRate.value = String(saved.reproRate || '');
+  if (els.cfgProjDefGuidelines) {
+    els.cfgProjDefGuidelines.value = String(saved.bugHandlingGuidelines || '');
+  }
 
   renderCfgProjDefVersionPicker('');
   renderCfgProjDefCountryPicker('');
@@ -7332,6 +8129,7 @@ function bindEvents() {
     await loadProjectMeta(els.projectSelect.value, false);
     const primaryReq = state.primaryReqKey ? state.linkedReqDetailsMap[state.primaryReqKey] : null;
     applyProjectDefaultAssignee(primaryReq, true);
+    syncBugGuidelinesFromDefaults(primaryReq, true);
   });
   els.issueTypeSelect.addEventListener('change', () => {
     loadCreateFields(els.projectSelect.value, els.issueTypeSelect.value);
@@ -7357,10 +8155,40 @@ function bindEvents() {
   });
 
   // Dynamic required fields interactions
+  const syncDynMultiPickerUI = (fid, removedVal = null) => {
+    const fieldMeta = state.allCreateFields.find((f) => f.fieldId === fid);
+    const selected = Array.isArray(state.dynamicFieldValues[fid]) ? state.dynamicFieldValues[fid] : [];
+    const escapedFid = CSS.escape(fid);
+    const chipsWrap = els.requiredFieldsContainer.querySelector(`[data-dyn-chips="${escapedFid}"]`);
+    if (fieldMeta && chipsWrap) {
+      chipsWrap.innerHTML = renderMultiSelectedChips(fieldMeta);
+    }
+    const searchInput = els.requiredFieldsContainer.querySelector(`[data-dyn-search="${escapedFid}"]`);
+    if (searchInput) {
+      searchInput.placeholder = selected.length > 0 ? '' : (searchInput.dataset.dynEmptyPlaceholder || '');
+    }
+    if (removedVal !== null) {
+      const cb = els.requiredFieldsContainer.querySelector(
+        `[data-dyn-check="${escapedFid}"][value="${CSS.escape(removedVal)}"]`
+      );
+      if (cb) cb.checked = false;
+    }
+    return fieldMeta;
+  };
+
   els.requiredFieldsContainer.addEventListener('input', (e) => {
     const searchInput = e.target.closest('[data-dyn-search]');
     if (searchInput) {
       const fid = searchInput.dataset.dynSearch;
+      const picker = searchInput.closest('.multi-picker.is-collapsible');
+      if (picker && !picker.classList.contains('is-open')) {
+        els.requiredFieldsContainer
+          .querySelectorAll('.multi-picker.is-collapsible.is-open')
+          .forEach((other) => {
+            if (other !== picker) other.classList.remove('is-open');
+          });
+        picker.classList.add('is-open');
+      }
       const q = searchInput.value.trim().toLowerCase();
       const list = els.requiredFieldsContainer.querySelector(`[data-dyn-list="${CSS.escape(fid)}"]`);
       if (list) {
@@ -7409,11 +8237,7 @@ function bindEvents() {
       else cur.delete(val);
       state.dynamicFieldValues[fid] = Array.from(cur);
 
-      const fieldMeta = state.allCreateFields.find((f) => f.fieldId === fid);
-      const chipsWrap = els.requiredFieldsContainer.querySelector(`[data-dyn-chips="${CSS.escape(fid)}"]`);
-      if (fieldMeta && chipsWrap) {
-        chipsWrap.innerHTML = renderMultiSelectedChips(fieldMeta);
-      }
+      const fieldMeta = syncDynMultiPickerUI(fid);
       state.dynamicManualEdited.add(fid);
       delete state.fieldSourceMap[fid];
       checkEl.closest('[data-dyn-wrap]')?.querySelector(`[data-dyn-source="${CSS.escape(fid)}"]`)?.remove();
@@ -7461,11 +8285,9 @@ function bindEvents() {
     }
   });
 
-  // Open collapsible multi-picker dropdown when clicking/focusing its input
-  const openMultiPickerFromInput = (target) => {
-    const searchInput = target.closest('[data-dyn-search]');
-    if (!searchInput) return;
-    const picker = searchInput.closest('.multi-picker.is-collapsible');
+  // Open collapsible multi-picker dropdown when clicking/focusing its input or inline box
+  const openMultiPickerFromTarget = (target) => {
+    const picker = target.closest('.multi-picker.is-collapsible');
     if (!picker) return;
     els.requiredFieldsContainer
       .querySelectorAll('.multi-picker.is-collapsible.is-open')
@@ -7476,11 +8298,54 @@ function bindEvents() {
   };
 
   els.requiredFieldsContainer.addEventListener('focusin', (e) => {
-    openMultiPickerFromInput(e.target);
+    if (e.target.closest('[data-dyn-search]')) {
+      openMultiPickerFromTarget(e.target);
+    }
+  });
+
+  els.requiredFieldsContainer.addEventListener('keydown', (e) => {
+    if (e.key !== 'Backspace') return;
+    const searchInput = e.target.closest('[data-dyn-search]');
+    if (!searchInput || searchInput.value !== '') return;
+    const fid = searchInput.dataset.dynSearch;
+    const cur = Array.isArray(state.dynamicFieldValues[fid]) ? state.dynamicFieldValues[fid] : [];
+    if (cur.length === 0) return;
+    const removedVal = cur[cur.length - 1];
+    state.dynamicFieldValues[fid] = cur.slice(0, -1);
+    const fieldMeta = syncDynMultiPickerUI(fid, removedVal);
+    state.dynamicManualEdited.add(fid);
+    delete state.fieldSourceMap[fid];
+    searchInput.closest('[data-dyn-wrap]')?.querySelector(`[data-dyn-source="${CSS.escape(fid)}"]`)?.remove();
+    saveCurrentFieldMemory();
+    if (isEnvField(fieldMeta)) updateEnvMismatchAlert();
   });
 
   els.requiredFieldsContainer.addEventListener('click', (e) => {
-    openMultiPickerFromInput(e.target);
+    const removeBtn = e.target.closest('[data-dyn-chip-remove]');
+    if (removeBtn) {
+      const fid = removeBtn.dataset.dynChipRemove;
+      const val = removeBtn.dataset.dynVal;
+      const cur = Array.isArray(state.dynamicFieldValues[fid]) ? state.dynamicFieldValues[fid] : [];
+      state.dynamicFieldValues[fid] = cur.filter((v) => v !== val);
+      const fieldMeta = syncDynMultiPickerUI(fid, val);
+      state.dynamicManualEdited.add(fid);
+      delete state.fieldSourceMap[fid];
+      removeBtn.closest('[data-dyn-wrap]')?.querySelector(`[data-dyn-source="${CSS.escape(fid)}"]`)?.remove();
+      saveCurrentFieldMemory();
+      if (isEnvField(fieldMeta)) updateEnvMismatchAlert();
+      return;
+    }
+
+    const inlineBox = e.target.closest('[data-dyn-inline-box]');
+    if (inlineBox) {
+      const searchInput = inlineBox.querySelector('[data-dyn-search]');
+      if (searchInput && document.activeElement !== searchInput) {
+        searchInput.focus();
+      }
+      openMultiPickerFromTarget(inlineBox);
+      return;
+    }
+
     const nowBtn = e.target.closest('[data-dyn-now]');
     if (nowBtn) {
       const fid = nowBtn.dataset.dynNow;
@@ -7507,24 +8372,6 @@ function bindEvents() {
       }
       return;
     }
-
-    const removeBtn = e.target.closest('[data-dyn-chip-remove]');
-    if (!removeBtn) return;
-    const fid = removeBtn.dataset.dynChipRemove;
-    const val = removeBtn.dataset.dynVal;
-    const cur = Array.isArray(state.dynamicFieldValues[fid]) ? state.dynamicFieldValues[fid] : [];
-    state.dynamicFieldValues[fid] = cur.filter((v) => v !== val);
-
-    const fieldMeta = state.allCreateFields.find((f) => f.fieldId === fid);
-    const chipsWrap = els.requiredFieldsContainer.querySelector(`[data-dyn-chips="${CSS.escape(fid)}"]`);
-    if (fieldMeta && chipsWrap) {
-      chipsWrap.innerHTML = renderMultiSelectedChips(fieldMeta);
-    }
-    const cb = els.requiredFieldsContainer.querySelector(
-      `[data-dyn-check="${CSS.escape(fid)}"][value="${CSS.escape(val)}"]`
-    );
-    if (cb) cb.checked = false;
-    saveCurrentFieldMemory();
   });
 
   // Description mode switch (Template vs Raw)
@@ -7542,14 +8389,26 @@ function bindEvents() {
   });
 
   els.fillCurrentUrlBtn.addEventListener('click', () => {
-    const url = state.pageEnv?.url || state.activeTab?.url || '';
+    const url = (state.pageEnv?.url || state.activeTab?.url || '').trim();
     if (!url) {
       showToast(t('toastNoActiveUrl'), 'error');
       return;
     }
-    els.tplPageUrlInput.value = url;
+    const existingLines = els.tplPageUrlInput.value
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (existingLines.length === 0) {
+      els.tplPageUrlInput.value = url;
+      showToast(t('toastFilledUrl'));
+    } else if (existingLines.includes(url)) {
+      showToast(t('toastUrlAlreadyAdded'));
+    } else {
+      els.tplPageUrlInput.value = `${existingLines.join('\n')}\n${url}`;
+      showToast(t('toastAppendedUrl'));
+    }
+    autoResizeTextarea(els.tplPageUrlInput);
     scheduleSaveDraft();
-    showToast(t('toastFilledUrl'));
   });
 
   els.tplOsBrowserInput.addEventListener('input', () => {
@@ -7561,6 +8420,7 @@ function bindEvents() {
     scheduleSaveDraft();
   });
   els.tplAccountInput.addEventListener('input', () => {
+    autoResizeTextarea(els.tplAccountInput);
     saveTemplateMemory();
     scheduleSaveDraft();
   });
@@ -7568,18 +8428,74 @@ function bindEvents() {
     saveTemplateMemory();
     scheduleSaveDraft();
   });
+  els.addDiagGroupBtn?.addEventListener('click', () => {
+    state.diagnosticGroups.push(createDiagnosticGroup());
+    renderDiagnosticGroups();
+    const cards = els.diagGroupsContainer?.querySelectorAll('.diag-group-card');
+    const lastCard = cards?.[cards.length - 1];
+    lastCard?.querySelector('[data-diag-field="apiName"]')?.focus();
+    scheduleSaveDraft();
+  });
+
+  els.syncTraceFromNetBtn?.addEventListener('click', () => {
+    const count = syncDiagnosticsFromSelectedNetwork(true);
+    if (count > 0) {
+      showToast(t('toastTraceSyncedFromNet', { n: count }), 'success');
+    } else {
+      showToast(t('toastNoTraceInSelectedNet'), 'info');
+    }
+  });
+
+  els.diagGroupsContainer?.addEventListener('input', (e) => {
+    const fieldEl = e.target.closest('[data-diag-field]');
+    if (!fieldEl) return;
+    const card = fieldEl.closest('[data-diag-group-id]');
+    if (!card) return;
+    const group = state.diagnosticGroups.find((g) => g.id === card.dataset.diagGroupId);
+    if (!group) return;
+    const field = fieldEl.dataset.diagField;
+    group[field] = fieldEl.value;
+    if (group.sourceNetId) {
+      group.sourceNetId = '';
+      card.classList.remove('is-synced');
+      card.querySelector('.trace-sync-badge')?.remove();
+    }
+    if (fieldEl.classList.contains('textarea-autogrow')) {
+      autoResizeTextarea(fieldEl);
+    }
+    scheduleSaveDraft();
+  });
+
+  els.diagGroupsContainer?.addEventListener('click', (e) => {
+    const removeBtn = e.target.closest('[data-diag-remove]');
+    if (!removeBtn) return;
+    const id = removeBtn.dataset.diagRemove;
+    if (state.diagnosticGroups.length <= 1) {
+      state.diagnosticGroups = [createDiagnosticGroup()];
+    } else {
+      state.diagnosticGroups = state.diagnosticGroups.filter((g) => g.id !== id);
+    }
+    renderDiagnosticGroups();
+    scheduleSaveDraft();
+  });
   [
     els.tplAppVersionInput,
     els.tplDeviceOsInput,
+    els.tplBusinessDataInput,
     els.tplModuleInput,
     els.tplPageUrlInput,
     els.tplStepsInput,
     els.tplActualInput,
     els.tplExpectedInput,
-    els.tplTraceIdInput,
-    els.tplApiCurlInput,
     els.tplEvidenceInput
-  ].forEach((input) => input.addEventListener('input', scheduleSaveDraft));
+  ].forEach((input) =>
+    input.addEventListener('input', () => {
+      if (input.classList.contains('textarea-autogrow')) {
+        autoResizeTextarea(input);
+      }
+      scheduleSaveDraft();
+    })
+  );
 
   // Title fill shortcut
   els.fillTitleFromErrorBtn.addEventListener('click', () => {
@@ -7788,12 +8704,30 @@ function bindEvents() {
     els.logsSelectedBadge.textContent = String(getSelectedLogsForSubmit().length);
   });
 
-  // Module checkboxes: automatically expand when user checks, collapse when user unchecks
+  // Unified Diagnostics card tabs (Network Data / Console Logs / Manual Trace & cURL)
+  document.querySelectorAll('.diag-tab[data-diag-tab]').forEach((tab) => {
+    tab.addEventListener('click', (e) => {
+      const targetTab = tab.dataset.diagTab;
+      setDiagnosticsTab(targetTab);
+      if (e.target.tagName !== 'INPUT' && (targetTab === 'network' || targetTab === 'console')) {
+        const bodyId = targetTab === 'console' ? 'consoleBody' : 'networkBody';
+        const body = $(bodyId);
+        if (body && !body.classList.contains('is-open')) {
+          setCollapseState(bodyId, true);
+        }
+      }
+    });
+  });
+
+  // Module checkboxes: automatically switch tab & expand when checked, collapse when unchecked
   els.includeNetworkCheck.addEventListener('change', () => {
+    setDiagnosticsTab('network');
     setCollapseState('networkBody', els.includeNetworkCheck.checked);
+    syncDiagnosticsFromSelectedNetwork(false);
   });
 
   els.includeLogsCheck.addEventListener('change', () => {
+    setDiagnosticsTab('console');
     setCollapseState('consoleBody', els.includeLogsCheck.checked);
   });
 
@@ -7963,6 +8897,8 @@ function bindEvents() {
 
   // Screenshots, videos, local files, drag-and-drop & Ctrl+V paste
   els.captureScreenshotBtn.addEventListener('click', captureCurrentTabScreenshot);
+  els.recordScreenBtn?.addEventListener('click', () => startScreenRecording('tab'));
+  els.recordScreenMonitorBtn?.addEventListener('click', () => startScreenRecording('monitor'));
   els.uploadFileBtn.addEventListener('click', () => els.fileInput.click());
   els.fileInput.addEventListener('change', () => {
     const files = Array.from(els.fileInput.files || []);
@@ -8040,10 +8976,17 @@ function bindEvents() {
 
     if (filesToAdd.length === 0) return;
 
+    const addToTransitionClose =
+      state.transitionModal.open &&
+      !state.transitionModal.loading &&
+      state.transitionModal.actionType === 'close';
+
     let videoCount = 0;
     let imageCount = 0;
     for (const file of filesToAdd) {
-      const entry = addAttachmentFromFile(file);
+      const entry = addToTransitionClose
+        ? addTransitionAttachmentFromFile(file)
+        : addAttachmentFromFile(file);
       if (entry?.isVideo) videoCount++;
       else if (entry?.isImage) imageCount++;
     }
@@ -8059,6 +9002,11 @@ function bindEvents() {
   });
 
   els.attachmentGrid.addEventListener('click', (e) => {
+    const renameRow = e.target.closest('[data-att-rename]');
+    if (renameRow) {
+      startInlineAttachmentRename(renameRow.dataset.attRename, renameRow);
+      return;
+    }
     const removeBtn = e.target.closest('[data-att-remove]');
     if (removeBtn) {
       const target = state.attachments.find((a) => a.id === removeBtn.dataset.attRemove);
@@ -8125,6 +9073,73 @@ function bindEvents() {
   els.cancelTransitionBtn?.addEventListener('click', closeTransitionModal);
   els.transitionModalBackdrop?.addEventListener('click', closeTransitionModal);
   els.submitTransitionBtn?.addEventListener('click', handleSubmitTransition);
+
+  // Transition modal (Close) attachments: screenshot, file picker, drag & drop, remove
+  els.transitionCaptureScreenshotBtn?.addEventListener('click', captureTransitionScreenshot);
+  els.transitionUploadFileBtn?.addEventListener('click', () => els.transitionFileInput?.click());
+  els.transitionFileInput?.addEventListener('change', () => {
+    const files = Array.from(els.transitionFileInput.files || []);
+    let added = 0;
+    for (const file of files) {
+      if (addTransitionAttachmentFromFile(file)) added++;
+    }
+    if (added > 0) {
+      showToast(t('toastAddedAttachments', { n: added }), 'success');
+    }
+    els.transitionFileInput.value = '';
+  });
+
+  if (els.transitionAttachmentsWrap) {
+    let trDragDepth = 0;
+    els.transitionAttachmentsWrap.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      trDragDepth++;
+      els.transitionAttachmentsWrap.classList.add('is-dragover');
+    });
+    els.transitionAttachmentsWrap.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    });
+    els.transitionAttachmentsWrap.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      trDragDepth = Math.max(0, trDragDepth - 1);
+      if (trDragDepth === 0) els.transitionAttachmentsWrap.classList.remove('is-dragover');
+    });
+    els.transitionAttachmentsWrap.addEventListener('drop', (e) => {
+      e.preventDefault();
+      trDragDepth = 0;
+      els.transitionAttachmentsWrap.classList.remove('is-dragover');
+      const files = Array.from(e.dataTransfer?.files || []);
+      let added = 0;
+      let videoCount = 0;
+      for (const file of files) {
+        const entry = addTransitionAttachmentFromFile(file);
+        if (entry) {
+          added++;
+          if (entry.isVideo) videoCount++;
+        }
+      }
+      if (added > 0) {
+        showToast(
+          videoCount > 0
+            ? t('toastDroppedWithVideos', { n: added, v: videoCount })
+            : t('toastDroppedFiles', { n: added }),
+          'success'
+        );
+      }
+    });
+  }
+
+  els.transitionAttachmentGrid?.addEventListener('click', (e) => {
+    const removeBtn = e.target.closest('[data-tr-att-remove]');
+    if (!removeBtn) return;
+    const targetId = removeBtn.dataset.trAttRemove;
+    const list = Array.isArray(state.transitionModal.attachments) ? state.transitionModal.attachments : [];
+    const target = list.find((a) => a.id === targetId);
+    if (target) revokeAttachmentUrl(target);
+    state.transitionModal.attachments = list.filter((a) => a.id !== targetId);
+    renderTransitionAttachments();
+  });
 
   els.transitionFieldsContainer?.addEventListener('input', (e) => {
     const fieldEl = e.target.closest('[data-tr-field]');
@@ -8368,22 +9383,56 @@ function bindEvents() {
 
   // Form submit & reset
   els.submitBugBtn.addEventListener('click', submitBug);
+  let resetConfirmTimer = null;
+  let resetConfirmArmed = false;
+  const disarmResetConfirm = () => {
+    clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = null;
+    resetConfirmArmed = false;
+    els.resetFormBtn.textContent = t('resetBtn');
+    els.resetFormBtn.classList.remove('btn-reset-confirm');
+  };
+  const hasResettableContent = () =>
+    Boolean(
+      els.summaryInput.value.trim() ||
+        els.descriptionInput.value.trim() ||
+        els.labelsInput.value.trim() ||
+        els.tplBusinessDataInput.value.trim() ||
+        els.tplModuleInput.value.trim() ||
+        els.tplPageUrlInput.value.trim() ||
+        els.tplStepsInput.value.trim() ||
+        els.tplActualInput.value.trim() ||
+        els.tplExpectedInput.value.trim() ||
+        state.diagnosticGroups.some((g) => !isDiagnosticGroupEmpty(g)) ||
+        els.tplEvidenceInput.value.trim() ||
+        state.attachments.length > 0
+    );
+
   els.resetFormBtn.addEventListener('click', async () => {
+    if (hasResettableContent() && !resetConfirmArmed) {
+      resetConfirmArmed = true;
+      els.resetFormBtn.textContent = t('resetConfirmBtn');
+      els.resetFormBtn.classList.add('btn-reset-confirm');
+      resetConfirmTimer = setTimeout(disarmResetConfirm, 3500);
+      return;
+    }
+    disarmResetConfirm();
     els.summaryInput.value = '';
     els.descriptionInput.value = '';
     els.labelsInput.value = '';
     els.tplAppVersionInput.value = '';
     els.tplDeviceOsInput.value = '';
     els.tplBrowserWebViewInput.value = '';
+    els.tplBusinessDataInput.value = '';
     els.tplModuleInput.value = '';
     els.tplPageUrlInput.value = '';
     els.tplStepsInput.value = '';
     els.tplActualInput.value = '';
     els.tplExpectedInput.value = '';
-    els.tplTraceIdInput.value = '';
-    els.tplApiCurlInput.value = '';
+    state.diagnosticGroups = [createDiagnosticGroup()];
     els.tplEvidenceInput.value = '';
     state.templateManualEdited = { osBrowser: false, browserWebView: false };
+    renderDiagnosticGroups();
     state.dynamicManualEdited.clear();
     state.selectedSuccessNetIds.clear();
     state.manualNetwork = [];
@@ -8398,7 +9447,9 @@ function bindEvents() {
       renderRequiredFields();
     }
     applyProjectDefaultAssignee(null, true);
+    syncBugGuidelinesFromDefaults(null, true);
     syncTemplateAndDynamicEnvFromCapture(false);
+    autoResizeAllTemplateTextareas();
     await clearDraft();
     showToast(t('toastFormReset'));
   });
@@ -8417,14 +9468,13 @@ function bindEvents() {
     clearTimeout(historyFilterRefreshTimer);
     state.historyBugQuery = '';
     state.historyExactSearchBugs = [];
-    state.historyFilterTicket = '';
     state.historyFilterReporter = ['__ME__'];
     state.historyFilterAssignee = [];
     state.historyFilterStatus = ['Resolved'];
     state.historyFilterPriority = [];
     closeAllHistMultiSelects();
     els.histBugSearchInput.value = '';
-    syncHistRelatedTicketInputDisplay();
+    syncHistBugSearchClearBtn();
     renderHistory();
     loadHistoryBugsFromJira(true);
   });
@@ -8432,6 +9482,7 @@ function bindEvents() {
   // Top Search Box: search specific Ticket/Bug by key or summary keyword
   els.histBugSearchInput.addEventListener('input', () => {
     state.historyBugQuery = els.histBugSearchInput.value.trim();
+    syncHistBugSearchClearBtn();
     if (!state.historyBugQuery) {
       state.historyExactSearchBugs = [];
       renderHistory();
@@ -8439,6 +9490,16 @@ function bindEvents() {
       return;
     }
     renderHistory();
+  });
+
+  els.clearHistBugSearchBtn?.addEventListener('click', () => {
+    els.histBugSearchInput.value = '';
+    state.historyBugQuery = '';
+    state.historyExactSearchBugs = [];
+    syncHistBugSearchClearBtn();
+    renderHistory();
+    scheduleHistoryFilterRefresh();
+    els.histBugSearchInput.focus();
   });
 
   els.histBugSearchBtn.addEventListener('click', () => executeHistoryBugSearch(false));
@@ -8875,7 +9936,8 @@ function bindEvents() {
       countries: (state.cfgProjDefCountries || []).join(', '),
       clientTerminal: els.cfgProjDefTerminal.value.trim(),
       env: els.cfgProjDefEnv.value.trim(),
-      reproRate: els.cfgProjDefReproRate.value.trim()
+      reproRate: els.cfgProjDefReproRate.value.trim(),
+      bugHandlingGuidelines: els.cfgProjDefGuidelines ? els.cfgProjDefGuidelines.value.trim() : ''
     };
     const isEmpty =
       !entry.assignee &&
@@ -8883,7 +9945,8 @@ function bindEvents() {
       !entry.countries &&
       !entry.clientTerminal &&
       !entry.env &&
-      !entry.reproRate;
+      !entry.reproRate &&
+      !entry.bugHandlingGuidelines;
 
     if (!state.config.projectDefaults || typeof state.config.projectDefaults !== 'object') {
       state.config.projectDefaults = {};
@@ -8908,6 +9971,7 @@ function bindEvents() {
       renderRequiredFields();
     }
     applyProjectDefaultAssignee(primaryReq, true);
+    syncBugGuidelinesFromDefaults(primaryReq, true);
     showToast(
       isEmpty ? t('toastClearedScopeDefaults', { scope }) : t('toastSavedScopeDefaults', { scope }),
       'success'
@@ -8928,7 +9992,51 @@ function bindEvents() {
     await saveConfig();
     loadProjectDefaultIntoSettingsForm(scope);
     renderConfiguredRecentWorkChips();
+    const primaryReq = state.primaryReqKey ? state.linkedReqDetailsMap[state.primaryReqKey] : null;
+    syncBugGuidelinesFromDefaults(primaryReq, true);
     showToast(t('toastClearedScopeDefaults', { scope }));
+  });
+
+  // Bug Handling Guidelines preset & report-tab controls
+  els.cfgProjDefGuidelinesMigrationBtn?.addEventListener('click', () => {
+    if (!els.cfgProjDefGuidelines) return;
+    els.cfgProjDefGuidelines.value = t('projDefGuidelinesPresetMigrationText');
+    els.cfgProjDefGuidelines.focus();
+  });
+
+  els.cfgProjDefGuidelinesClearBtn?.addEventListener('click', () => {
+    if (!els.cfgProjDefGuidelines) return;
+    els.cfgProjDefGuidelines.value = '';
+    els.cfgProjDefGuidelines.focus();
+  });
+
+  els.includeGuidelinesCheck?.addEventListener('change', () => {
+    state.guidelinesManualEdited = true;
+    renderBugGuidelinesBanner();
+  });
+
+  els.toggleGuidelinesEditorBtn?.addEventListener('click', () => {
+    state.guidelinesEditorOpen = !state.guidelinesEditorOpen;
+    renderBugGuidelinesBanner();
+    if (state.guidelinesEditorOpen) {
+      els.bugGuidelinesInput?.focus();
+    }
+  });
+
+  els.bugGuidelinesInput?.addEventListener('input', () => {
+    state.guidelinesManualEdited = true;
+    if (els.bugGuidelinesInput.value.trim() && els.includeGuidelinesCheck && !els.includeGuidelinesCheck.checked) {
+      els.includeGuidelinesCheck.checked = true;
+    }
+    renderBugGuidelinesBanner();
+  });
+
+  els.resetGuidelinesBtn?.addEventListener('click', () => {
+    if (!els.bugGuidelinesInput || !els.includeGuidelinesCheck) return;
+    els.bugGuidelinesInput.value = state.guidelinesDefaultText;
+    els.includeGuidelinesCheck.checked = Boolean(state.guidelinesDefaultText);
+    state.guidelinesManualEdited = false;
+    renderBugGuidelinesBanner();
   });
 
   // Listen to tab switches & live page capture events

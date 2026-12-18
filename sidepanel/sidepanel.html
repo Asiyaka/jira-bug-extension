@@ -261,6 +261,32 @@
               </div>
             </div>
 
+            <!-- Bug Handling Guidelines Banner (populated from Ticket/Project defaults) -->
+            <div id="bugGuidelinesBanner" class="guidelines-banner hidden">
+              <div class="guidelines-banner-head">
+                <label class="guidelines-check-label">
+                  <input id="includeGuidelinesCheck" type="checkbox" checked />
+                  <span data-i18n="includeGuidelinesLabel">Include Bug Handling Guidelines</span>
+                </label>
+                <span id="bugGuidelinesSourceBadge" class="guidelines-source-badge hidden"></span>
+                <button type="button" id="toggleGuidelinesEditorBtn" class="btn-link" data-i18n="guidelinesEditBtn">Edit</button>
+              </div>
+              <div id="bugGuidelinesPreview" class="guidelines-preview"></div>
+              <div id="bugGuidelinesEditorWrap" class="guidelines-editor-wrap hidden">
+                <textarea
+                  id="bugGuidelinesInput"
+                  class="textarea textarea-xs"
+                  rows="4"
+                  data-i18n-placeholder="guidelinesInputPlaceholder"
+                  placeholder="Enter Bug handling guidelines to prepend to the Jira description..."
+                ></textarea>
+                <div class="guidelines-editor-footer">
+                  <span class="hint-inline" data-i18n="guidelinesHint">Prepended to the top of Jira Bug Description. Edits here only apply to this Bug.</span>
+                  <button type="button" id="resetGuidelinesBtn" class="btn-link hidden" data-i18n="guidelinesResetBtn">Reset to Default</button>
+                </div>
+              </div>
+            </div>
+
             <!-- Template Mode (Platform-aware Jira Bug creation template: PC-web / mobile-web / app) -->
             <div id="templateDescWrap">
               <div class="tpl-section-head">
@@ -296,14 +322,13 @@
 
               <div class="form-field hidden" data-tpl-platforms="mobile-web app">
                 <label class="label"><span class="tpl-emoji" aria-hidden="true">📲</span>Device &amp; OS Version <span class="tpl-cn-hint">设备型号与系统版本</span><span class="tpl-tag">Required</span></label>
-                <input
+                <textarea
                   id="tplDeviceOsInput"
-                  type="text"
-                  class="input"
+                  class="textarea textarea-autogrow"
+                  rows="1"
                   data-i18n-placeholder="tplDeviceOsPlaceholder"
-                  placeholder="e.g. iPhone 15 Pro / iOS 18.2"
-                  autocomplete="off"
-                />
+                  placeholder="e.g. iPhone 15 Pro / iOS 18.2 (one per line for multiple devices)"
+                ></textarea>
               </div>
 
               <div class="form-field hidden" data-tpl-platforms="mobile-web">
@@ -318,29 +343,38 @@
                 />
               </div>
 
-              <div class="form-grid-2">
-                <div class="form-field">
-                  <label class="label"><span class="tpl-emoji" aria-hidden="true">👤</span>Account Information <span class="tpl-cn-hint">账号</span><span class="tpl-tag">Required</span></label>
-                  <input
-                    id="tplAccountInput"
-                    type="text"
-                    class="input"
-                    data-i18n-placeholder="tplAccountPlaceholder"
-                    placeholder="e.g. User ID / Email / Phone"
-                    autocomplete="off"
-                  />
-                </div>
-                <div class="form-field">
-                  <label class="label"><span class="tpl-emoji" aria-hidden="true">🏢</span>Tenant Information <span class="tpl-cn-hint">租户</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
-                  <input
-                    id="tplTenantInput"
-                    type="text"
-                    class="input"
-                    data-i18n-placeholder="tplTenantPlaceholder"
-                    placeholder="e.g. 1000662"
-                    autocomplete="off"
-                  />
-                </div>
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">👤</span>Account Information <span class="tpl-cn-hint">账号</span><span class="tpl-tag">Required</span></label>
+                <textarea
+                  id="tplAccountInput"
+                  class="textarea textarea-autogrow"
+                  rows="1"
+                  data-i18n-placeholder="tplAccountPlaceholder"
+                  placeholder="e.g. User ID / Email / Phone (supports multiple lines for multi-role accounts)"
+                ></textarea>
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">🏢</span>Tenant Information <span class="tpl-cn-hint">租户</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
+                <input
+                  id="tplTenantInput"
+                  type="text"
+                  class="input"
+                  data-i18n-placeholder="tplTenantPlaceholder"
+                  placeholder="e.g. 1000662"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="label"><span class="tpl-emoji" aria-hidden="true">📄</span>Business Data / Reference IDs <span class="tpl-cn-hint">业务数据 / 保单号・订单号</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
+                <textarea
+                  id="tplBusinessDataInput"
+                  class="textarea textarea-autogrow"
+                  rows="1"
+                  data-i18n-placeholder="tplBusinessDataPlaceholder"
+                  placeholder="e.g. Policy No. / Order ID / Quote ID (one per line if multiple)"
+                ></textarea>
               </div>
 
               <div class="tpl-section-head tpl-section-head--spaced">
@@ -364,14 +398,13 @@
                   <label class="label"><span class="tpl-emoji" aria-hidden="true">🔗</span><span id="tplPageUrlLabelText">Affected Page URL</span> <span class="tpl-cn-hint">问题页面链接</span><span id="tplPageUrlTag" class="tpl-tag tpl-tag--opt">If available</span></label>
                   <button type="button" id="fillCurrentUrlBtn" class="btn-link" data-i18n="useCurrentUrlBtn">Use Current URL</button>
                 </div>
-                <input
+                <textarea
                   id="tplPageUrlInput"
-                  type="text"
-                  class="input"
+                  class="textarea textarea-autogrow"
+                  rows="1"
                   data-i18n-placeholder="tplPageUrlPlaceholder"
-                  placeholder="Paste affected page URL (or click Use Current URL)"
-                  autocomplete="off"
-                />
+                  placeholder="Paste affected page URL (one per line for multiple URLs, or click Use Current URL)"
+                ></textarea>
               </div>
 
               <div class="form-field">
@@ -409,30 +442,13 @@
 
               <div class="tpl-section-head tpl-section-head--spaced">
                 <span class="tpl-section-title">🔬 3. Diagnostics</span>
+                <div class="diag-section-actions">
+                  <button type="button" id="syncTraceFromNetBtn" class="btn-link" data-i18n="syncTraceFromNetBtn">↻ Sync from Selected APIs</button>
+                  <button type="button" id="addDiagGroupBtn" class="btn-link" data-i18n="addDiagGroupBtn">+ Add Group</button>
+                </div>
               </div>
 
-              <div class="form-field">
-                <label class="label"><span class="tpl-emoji" aria-hidden="true">🔍</span>Trace ID <span class="tpl-cn-hint">链路追踪 ID</span><span class="tpl-tag tpl-tag--opt">If available</span></label>
-                <input
-                  id="tplTraceIdInput"
-                  type="text"
-                  class="input"
-                  data-i18n-placeholder="tplTraceIdPlaceholder"
-                  placeholder="e.g. cdca392035241605"
-                  autocomplete="off"
-                />
-              </div>
-
-              <div class="form-field">
-                <label class="label"><span class="tpl-emoji" aria-hidden="true">⚡</span>API cURL <span class="tpl-cn-hint">接口 cURL</span><span class="tpl-tag tpl-tag--opt">If applicable</span></label>
-                <textarea
-                  id="tplApiCurlInput"
-                  class="textarea textarea-xs"
-                  rows="2"
-                  data-i18n-placeholder="tplApiCurlPlaceholder"
-                  placeholder="Paste reproducible API cURL (optional)..."
-                ></textarea>
-              </div>
+              <div id="diagGroupsContainer" class="diag-groups-container"></div>
 
               <div class="tpl-section-head tpl-section-head--spaced">
                 <span class="tpl-section-title">📎 4. Evidence</span>
@@ -470,119 +486,135 @@
                 <span data-i18n="appendEnvTableCheck">Append Environment Info table at the end</span>
               </label>
             </div>
-          </div>
 
-          <!-- Screenshots & Attachments Card -->
-          <div id="attachmentCard" class="card drop-zone">
-            <div class="card-header">
-              <span class="card-title"><span data-i18n="cardAttachments">Screenshots &amp; Attachments</span> <span id="attachmentCountBadge" class="mini-badge">0</span></span>
-              <span class="hint-inline" data-i18n="attachmentsHint">Ctrl+V paste or drag &amp; drop files</span>
-            </div>
-            <div class="attachment-actions">
-              <button type="button" id="captureScreenshotBtn" class="btn btn-sm btn-outline" data-i18n="captureScreenshotBtn">
-                📸 Capture Screenshot
-              </button>
-              <button type="button" id="uploadFileBtn" class="btn btn-sm btn-ghost" data-i18n="uploadFilesBtn">
-                📎 Upload Files
-              </button>
-              <input id="fileInput" type="file" multiple class="hidden" />
-            </div>
-            <div id="attachmentGrid" class="attachment-grid"></div>
-          </div>
-
-          <!-- Diagnostics Card: Network Data (Failed & Success) -->
-          <div class="card">
-            <div class="card-header">
-              <label class="check-label">
-                <input id="includeNetworkCheck" type="checkbox" />
-                <span class="card-title" data-i18n="cardNetwork">Network Data</span>
-                <span id="networkSelectedBadge" class="mini-badge">0</span>
-              </label>
-              <div class="card-actions">
-                <button type="button" id="clearNetworkBtn" class="btn-link btn-link--muted" data-i18n="clearBtn">Clear</button>
-                <button type="button" class="collapse-toggle" data-target="networkBody" data-i18n="expandBtn">Expand</button>
+            <!-- Embedded Screenshots & Attachments (merged with 4. Evidence in Template mode, always visible in Freeform) -->
+            <div id="attachmentCard" class="evidence-attachments-embed drop-zone">
+              <div class="evidence-attachments-head">
+                <span class="evidence-attachments-title"><span data-i18n="cardAttachments">Screenshots &amp; Attachments</span> <span id="attachmentCountBadge" class="mini-badge">0</span></span>
+                <span class="hint-inline" data-i18n="attachmentsHint">Ctrl+V paste or drag &amp; drop files</span>
               </div>
-            </div>
-
-            <div class="filter-bar net-type-bar">
-              <label class="type-check-pill type-check-pill--failed is-checked" data-net-type-pill="failed">
-                <input id="netTypeFailedCheck" type="checkbox" checked />
-                <span data-i18n="netFailedPill">Failed</span>
-                <span id="netFailedCount" class="pill-count">0</span>
-              </label>
-              <label class="type-check-pill type-check-pill--success is-checked" data-net-type-pill="success">
-                <input id="netTypeSuccessCheck" type="checkbox" checked />
-                <span data-i18n="netSuccessPill">Success (Unchecked by default)</span>
-                <span id="netSuccessCount" class="pill-count">0</span>
-              </label>
-            </div>
-
-            <div id="selectedNetworkChips" class="chip-list net-selected-chips"></div>
-
-            <div id="networkBody" class="collapsible-body">
-              <div class="net-toolbar">
-                <input
-                  id="networkSearchInput"
-                  type="text"
-                  class="input input-sm"
-                  data-i18n-placeholder="netSearchPlaceholder"
-                  placeholder="Filter URL / Trace ID, or paste Trace / response headers / response / cURL..."
-                  autocomplete="off"
-                />
-                <button
-                  type="button"
-                  id="syncNetworkClipboardBtn"
-                  class="btn btn-xs btn-outline"
-                  data-i18n="syncClipboardBtn"
-                  data-i18n-title="syncClipboardTitle"
-                  title="Read Trace ID, Copy response headers, Copy response, Copy as cURL, or URL from clipboard to select the exact request"
-                >
-                  📋 Sync Clipboard
+              <div class="attachment-actions">
+                <button type="button" id="captureScreenshotBtn" class="btn btn-sm btn-outline" data-i18n="captureScreenshotBtn">
+                  📸 Capture Screenshot
                 </button>
+                <div class="record-split-btn hidden">
+                  <button type="button" id="recordScreenBtn" class="btn btn-sm btn-outline record-main-btn" data-i18n="recordScreenBtn" data-i18n-title="recordScreenTitle" title="One-click record current page (excludes DevTools & side panel)">
+                    🎥 Record Page
+                  </button>
+                  <button type="button" id="recordScreenMonitorBtn" class="btn btn-sm btn-outline record-alt-btn" data-i18n-title="recordMonitorTitle" title="Record Entire Screen / Window (for side-by-side tabs or DevTools)">
+                    🖥️
+                  </button>
+                </div>
+                <button type="button" id="uploadFileBtn" class="btn btn-sm btn-ghost" data-i18n="uploadFilesBtn">
+                  📎 Upload Files
+                </button>
+                <input id="fileInput" type="file" multiple class="hidden" />
               </div>
-              <div class="net-sync-tip" data-i18n-html="netSyncTipHtml">
-                💡 For repeated calls to the same endpoint, right-click in DevTools Network → <strong>Copy response headers</strong> (unique Trace ID), <strong>Copy response</strong>, or <strong>Copy as cURL (bash)</strong>, then paste or click Sync Clipboard.
+              <div id="attachmentGrid" class="attachment-grid"></div>
+            </div>
+          </div>
+
+          <!-- Unified Capture Card: Network Data & Console Logs -->
+          <div id="diagnosticsCard" class="card diagnostics-card">
+            <div id="diagTabBar" class="diag-tab-bar" role="tablist">
+              <div class="diag-tab is-active" data-diag-tab="network" role="tab" aria-selected="true">
+                <label class="check-label diag-tab-check">
+                  <input id="includeNetworkCheck" type="checkbox" />
+                  <span class="diag-tab-label" data-i18n="cardNetwork">Network Data</span>
+                  <span id="networkSelectedBadge" class="mini-badge">0</span>
+                </label>
               </div>
-              <div id="networkList" class="capture-list">
-                <div class="empty-hint" data-i18n="netEmptyInitial">No requests captured yet (click any row to select and sync)</div>
+              <div class="diag-tab" data-diag-tab="console" role="tab" aria-selected="false">
+                <label class="check-label diag-tab-check">
+                  <input id="includeLogsCheck" type="checkbox" />
+                  <span class="diag-tab-label" data-i18n="cardConsole">Console Logs</span>
+                  <span id="logsSelectedBadge" class="mini-badge">0</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Diagnostics Tab 1: Network Data -->
+            <div id="diagPanelNetwork" class="diag-panel is-active">
+              <div class="diag-panel-toolbar">
+                <div class="filter-bar net-type-bar">
+                  <label class="type-check-pill type-check-pill--failed is-checked" data-net-type-pill="failed">
+                    <input id="netTypeFailedCheck" type="checkbox" checked />
+                    <span data-i18n="netFailedPill">Failed</span>
+                    <span id="netFailedCount" class="pill-count">0</span>
+                  </label>
+                  <label class="type-check-pill type-check-pill--success is-checked" data-net-type-pill="success">
+                    <input id="netTypeSuccessCheck" type="checkbox" checked />
+                    <span data-i18n="netSuccessPill">Success (Unchecked by default)</span>
+                    <span id="netSuccessCount" class="pill-count">0</span>
+                  </label>
+                </div>
+                <div class="card-actions">
+                  <button type="button" id="clearNetworkBtn" class="btn-link btn-link--muted" data-i18n="clearBtn">Clear</button>
+                  <button type="button" class="collapse-toggle" data-target="networkBody" data-i18n="expandBtn">Expand</button>
+                </div>
+              </div>
+
+              <div id="selectedNetworkChips" class="chip-list net-selected-chips"></div>
+
+              <div id="networkBody" class="collapsible-body">
+                <div class="net-toolbar">
+                  <input
+                    id="networkSearchInput"
+                    type="text"
+                    class="input input-sm"
+                    data-i18n-placeholder="netSearchPlaceholder"
+                    placeholder="Filter URL / Trace ID, or paste Trace / response headers / response / cURL..."
+                    autocomplete="off"
+                  />
+                  <button
+                    type="button"
+                    id="syncNetworkClipboardBtn"
+                    class="btn btn-xs btn-outline"
+                    data-i18n="syncClipboardBtn"
+                    data-i18n-title="syncClipboardTitle"
+                    title="Read Trace ID, Copy response headers, Copy response, Copy as cURL, or URL from clipboard to select the exact request"
+                  >
+                    📋 Sync Clipboard
+                  </button>
+                </div>
+                <div class="net-sync-tip" data-i18n-html="netSyncTipHtml">
+                  💡 For repeated calls to the same endpoint, right-click in DevTools Network → <strong>Copy response headers</strong> (unique Trace ID), <strong>Copy response</strong>, or <strong>Copy as cURL (bash)</strong>, then paste or click Sync Clipboard.
+                </div>
+                <div id="networkList" class="capture-list">
+                  <div class="empty-hint" data-i18n="netEmptyInitial">No requests captured yet (click any row to select and sync)</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Diagnostics Tab 2: Console Logs -->
+            <div id="diagPanelConsole" class="diag-panel">
+              <div class="diag-panel-toolbar">
+                <div class="filter-bar">
+                  <button type="button" class="filter-pill is-active" data-log-filter="errwarn" data-i18n="filterErrWarn">Errors + Warns</button>
+                  <button type="button" class="filter-pill" data-log-filter="error" data-i18n="filterErrOnly">Errors Only</button>
+                  <button type="button" class="filter-pill" data-log-filter="warn" data-i18n="filterWarnOnly">Warns Only</button>
+                  <button type="button" class="filter-pill" data-log-filter="all" data-i18n="filterAllLogs">All Logs</button>
+                </div>
+                <div class="card-actions">
+                  <button type="button" id="clearLogsBtn" class="btn-link btn-link--muted" data-i18n="clearBtn">Clear</button>
+                  <button type="button" class="collapse-toggle" data-target="consoleBody" data-i18n="expandBtn">Expand</button>
+                </div>
+              </div>
+
+              <div id="consoleBody" class="collapsible-body">
+                <div id="consoleList" class="capture-list">
+                  <div class="empty-hint" data-i18n="consoleEmptyInitial">No console logs captured</div>
+                </div>
+                <label class="sub-check">
+                  <input id="attachFullLogCheck" type="checkbox" />
+                  <span data-i18n="attachFullLogCheck">Also upload full console &amp; network logs as .txt attachment</span>
+                </label>
               </div>
             </div>
           </div>
 
-          <!-- Diagnostics Card: Console Logs -->
-          <div class="card">
-            <div class="card-header">
-              <label class="check-label">
-                <input id="includeLogsCheck" type="checkbox" />
-                <span class="card-title" data-i18n="cardConsole">Console Logs</span>
-                <span id="logsSelectedBadge" class="mini-badge">0</span>
-              </label>
-              <div class="card-actions">
-                <button type="button" id="clearLogsBtn" class="btn-link btn-link--muted" data-i18n="clearBtn">Clear</button>
-                <button type="button" class="collapse-toggle" data-target="consoleBody" data-i18n="expandBtn">Expand</button>
-              </div>
-            </div>
-
-            <div class="filter-bar">
-              <button type="button" class="filter-pill is-active" data-log-filter="errwarn" data-i18n="filterErrWarn">Errors + Warns</button>
-              <button type="button" class="filter-pill" data-log-filter="error" data-i18n="filterErrOnly">Errors Only</button>
-              <button type="button" class="filter-pill" data-log-filter="warn" data-i18n="filterWarnOnly">Warns Only</button>
-              <button type="button" class="filter-pill" data-log-filter="all" data-i18n="filterAllLogs">All Logs</button>
-            </div>
-
-            <div id="consoleBody" class="collapsible-body">
-              <div id="consoleList" class="capture-list">
-                <div class="empty-hint" data-i18n="consoleEmptyInitial">No console logs captured</div>
-              </div>
-              <label class="sub-check">
-                <input id="attachFullLogCheck" type="checkbox" />
-                <span data-i18n="attachFullLogCheck">Also upload full console &amp; network logs as .txt attachment</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Environment Info Card (Preview only; mapped to template & Jira fields) -->
-          <div class="card">
+          <!-- Environment Info Card (Shown only in Freeform mode; in Template mode env is mapped directly into 1. Environment) -->
+          <div id="pageEnvCard" class="card hidden">
             <div class="card-header">
               <span class="card-title" data-i18n="cardPageEnv">Captured Page Environment</span>
               <button type="button" class="collapse-toggle" data-target="envBody" data-i18n="expandBtn">Expand</button>
@@ -611,7 +643,6 @@
               <span class="refresh-icon" aria-hidden="true">↻</span>
               <span id="refreshHistoryBtnLabel" data-i18n="refreshBugsBtn">Refresh Status</span>
             </button>
-            <button type="button" id="clearHistoryBtn" class="btn-link btn-link--muted" data-i18n="clearHistoryBtn">Clear Local</button>
           </div>
         </div>
 
@@ -624,14 +655,17 @@
               <button type="button" id="histResetFiltersBtn" class="btn-link hidden" data-i18n="histResetFiltersBtn">Reset Filters</button>
             </div>
             <div class="search-box">
-              <input
-                id="histBugSearchInput"
-                type="text"
-                class="input input-sm"
-                data-i18n-placeholder="histSearchBugPlaceholder"
-                placeholder="Search specific Ticket key (e.g. CS-29872) or summary..."
-                autocomplete="off"
-              />
+              <div class="search-input-wrap">
+                <input
+                  id="histBugSearchInput"
+                  type="text"
+                  class="input input-sm"
+                  data-i18n-placeholder="histSearchBugPlaceholder"
+                  placeholder="Search specific Ticket key (e.g. CS-29872) or summary..."
+                  autocomplete="off"
+                />
+                <button type="button" id="clearHistBugSearchBtn" class="input-clear hidden" data-i18n-title="clearBtn" title="Clear">✕</button>
+              </div>
               <button type="button" id="histBugSearchBtn" class="btn btn-xs btn-outline" data-i18n="histSearchBtn">Search</button>
             </div>
           </div>
@@ -901,6 +935,36 @@
                 </div>
               </div>
 
+              <!-- Group 3: Bug Handling Guidelines (prepended to Bug Description for Dev / Agent) -->
+              <div class="form-field proj-def-guidelines-field">
+                <div class="label-row dyn-label-row">
+                  <label class="label" for="cfgProjDefGuidelines" data-i18n="labelProjDefGuidelines">Bug Handling Guidelines (Dev / Agent)</label>
+                  <div class="guidelines-preset-actions">
+                    <button
+                      type="button"
+                      id="cfgProjDefGuidelinesMigrationBtn"
+                      class="btn-link guidelines-preset-btn"
+                      data-i18n="projDefGuidelinesPresetMigration"
+                      data-i18n-title="projDefGuidelinesPresetMigrationTitle"
+                      title="Fill recommended guidelines for tech-stack migration / refactor projects"
+                    >✨ Migration Template</button>
+                    <button
+                      type="button"
+                      id="cfgProjDefGuidelinesClearBtn"
+                      class="btn-link guidelines-clear-btn"
+                      data-i18n="projDefGuidelinesClearBtn"
+                    >Clear</button>
+                  </div>
+                </div>
+                <textarea
+                  id="cfgProjDefGuidelines"
+                  class="textarea textarea-xs"
+                  rows="4"
+                  data-i18n-placeholder="projDefGuidelinesPlaceholder"
+                  placeholder="Optional. Prepended to the top of Bug Description when reporting bugs under this Ticket (e.g. migration parity rules for Dev / AI Agent)..."
+                ></textarea>
+              </div>
+
               <div class="btn-row">
                 <button type="button" id="clearProjDefBtn" class="btn btn-ghost" data-i18n="clearScopeDefaultsBtn">Clear Ticket Defaults</button>
                 <button type="button" id="saveProjDefBtn" class="btn btn-primary" data-i18n="saveProjDefaultsBtn">Save Ticket Defaults</button>
@@ -1012,6 +1076,18 @@
               <button type="button" id="aboutClearDirBtn" class="btn btn-xs btn-ghost hidden" data-i18n="clearInstallDirBtn">Unbind</button>
             </div>
           </div>
+
+          <div class="about-dir-row">
+            <div class="about-dir-info">
+              <div class="about-dir-line">
+                <span data-i18n="clearLocalCacheLabel">Local Cache</span>
+              </div>
+              <div class="about-version-status" data-i18n="clearLocalCacheHint">Clears local submission history cache (does not affect Jira)</div>
+            </div>
+            <div class="about-version-actions">
+              <button type="button" id="clearHistoryBtn" class="btn btn-xs btn-outline" data-i18n="clearLocalCacheBtn">Clear Cache</button>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -1093,6 +1169,25 @@
               data-i18n-placeholder="transitionCommentPlaceholder"
               placeholder="Add a comment..."
             ></textarea>
+          </div>
+          <div id="transitionAttachmentsWrap" class="form-field transition-attachments-field drop-zone hidden">
+            <div class="label-row">
+              <label class="label">
+                <span data-i18n="transitionAttachmentsLabel">Attachments (Optional)</span>
+                <span id="transitionAttachmentCountBadge" class="mini-badge">0</span>
+              </label>
+              <span class="hint-inline" data-i18n="attachmentsHint">Ctrl+V paste or drag &amp; drop files</span>
+            </div>
+            <div class="attachment-actions">
+              <button type="button" id="transitionCaptureScreenshotBtn" class="btn btn-xs btn-outline" data-i18n="captureScreenshotBtn">
+                📸 Capture Screenshot
+              </button>
+              <button type="button" id="transitionUploadFileBtn" class="btn btn-xs btn-ghost" data-i18n="uploadFilesBtn">
+                📎 Upload Files
+              </button>
+              <input id="transitionFileInput" type="file" multiple class="hidden" />
+            </div>
+            <div id="transitionAttachmentGrid" class="attachment-grid transition-attachment-grid"></div>
           </div>
         </div>
       </div>

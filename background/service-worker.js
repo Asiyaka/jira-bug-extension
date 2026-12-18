@@ -1141,6 +1141,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (type === 'GET_TAB_CAPTURE_STREAM_ID') {
+    if (!chrome.tabCapture?.getMediaStreamId) {
+      sendResponse({ ok: false, error: 'tabCapture API unavailable' });
+      return false;
+    }
+    chrome.tabCapture
+      .getMediaStreamId({ targetTabId: message.tabId })
+      .then((streamId) => sendResponse({ ok: true, streamId }))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
+  }
+
   if (type === 'JIRA_TEST_CONNECTION') {
     testConnection(message.config)
       .then((res) => sendResponse(res))
